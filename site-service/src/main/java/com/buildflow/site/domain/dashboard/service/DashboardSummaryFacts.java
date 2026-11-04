@@ -10,9 +10,12 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 
 /**
  * 대시보드 AI 요약에 넘길 사실을 서버가 결정적으로 분류한다. 모델은 이 사실을 문장으로 옮기기만 한다.
@@ -43,8 +46,29 @@ public record DashboardSummaryFacts(
         String totalMargin,
         String averageMarginRate,
         boolean hasData,
-        List<String> siteNames
+        List<String> siteNames,
+        PromptSections promptSections
 ) {
+
+    /**
+     * 프롬프트 섹션당 개별 나열 상한. 현장이 늘어도 모델 컨텍스트·지연이 커지지 않게 상위 N개만 적고 나머지는 서버가
+     * "외 N개(합계 X원)" 한 줄로 줄인다. 적자·저마진 주의 현장과 그 할 일은 자르지 않는다.
+     */
+    static final int PROMPT_LIST_LIMIT = 10;
+
+    /** 모델 프롬프트용으로 우선순위 정렬·상한 적용을 끝낸 섹션. 레코드의 전체 목록은 결정 문구·검증에 그대로 쓴다. */
+    public record PromptSections(
+            List<String> evaluatedSites,
+            List<String> noPurchaseSites,
+            List<String> noEstimateSites,
+            List<String> biddingSites,
+            List<String> nextActions
+    ) {
+    }
+
+    /** 정렬 기준 금액과 "외 N개" 합계 금액을 함께 든 한 줄. */
+    private record Ranked(String line, BigDecimal key, BigDecimal first, BigDecimal second) {
+    }
 
     static final BigDecimal LOW_MARGIN_RATE = BigDecimal.TEN;
 
@@ -66,6 +90,11 @@ public record DashboardSummaryFacts(
         List<String> lowMarginActions = new ArrayList<>();
         List<String> estimateActions = new ArrayList<>();
         List<String> names = new ArrayList<>();
+        List<Ranked> rankedEvaluated = new ArrayList<>();
+        List<Ranked> rankedNoEstimate = new ArrayList<>();
+        List<Ranked> rankedNoPurchase = new ArrayList<>();
+        List<Ranked> rankedBidding = new ArrayList<>();
+        List<Ranked> rankedEstimateActions = new ArrayList<>();
         boolean hasData = false;
         BigDecimal evaluatedEstimate = BigDecimal.ZERO;
         BigDecimal evaluatedPurchase = BigDecimal.ZERO;
@@ -84,19 +113,27 @@ public record DashboardSummaryFacts(
             String label = site.getSiteName() + " (" + SiteStatus.labelOf(site.getStatus()) + ")";
 
             if (estimate.signum() <= 0) {
-                noEstimate.add(purchase.signum() == 0
+                String line = purchase.signum() == 0
                         ? label + ": 견적·매입 미등록"
-                        : label + ": 견적 미등록, 매입 " + won(purchase) + " 등록됨");
-                estimateActions.add(site.getSiteName() + ": 견적 등록");
+                        : label + ": 견적 미등록, 매입 " + won(purchase) + " 등록됨";
+                String action = site.getSiteName() + ": 견적 등록";
+                noEstimate.add(line);
+                estimateActions.add(action);
+                rankedNoEstimate.add(new Ranked(line, purchase, purchase, BigDecimal.ZERO));
+                rankedEstimateActions.add(new Ranked(action, purchase, BigDecimal.ZERO, BigDecimal.ZERO));
                 continue;
             }
             if (SiteStatus.BIDDING.name().equals(site.getStatus())) {
-                bidding.add(label + ": 계약 전 견적 " + won(estimate));
+                String line = label + ": 계약 전 견적 " + won(estimate);
+                bidding.add(line);
+                rankedBidding.add(new Ranked(line, estimate, estimate, BigDecimal.ZERO));
                 continue;
             }
             if (purchase.signum() == 0) {
                 // 과거 견적만 등록하고 매입을 아직 넣지 않은 현장. 마진율 100%로 합산하면 손익을 부풀린다.
-                noPurchase.add(label + ": 견적 " + won(estimate) + ", 매입 미입력");
+                String line = label + ": 견적 " + won(estimate) + ", 매입 미입력";
+                noPurchase.add(line);
+                rankedNoPurchase.add(new Ranked(line, estimate, estimate, BigDecimal.ZERO));
                 continue;
             }
             evaluatedEstimate = evaluatedEstimate.add(estimate);
@@ -104,6 +141,7 @@ public record DashboardSummaryFacts(
             String line = label + ": 견적 " + won(estimate) + ", 매입 " + won(purchase)
                     + ", 마진 " + won(margin) + ", 마진율 " + percent(rate);
             evaluated.add(line);
+            rankedEvaluated.add(new Ranked(line, estimate, estimate, purchase));
             if (margin.signum() < 0) {
                 warnings.add(label + ": 적자 (마진 " + won(margin) + ", 마진율 " + percent(rate) + ")");
                 lossActions.add(site.getSiteName() + ": 매입 내역과 추가공사 견적 누락 여부 확인");
@@ -129,6 +167,28 @@ public record DashboardSummaryFacts(
             actions.add("매입 입력 필요(" + noPurchase.size() + "개)");
         }
         actions.addAll(estimateActions);
+
+        List<String> promptActions = new ArrayList<>(lossActions);
+        promptActions.addAll(lowMarginActions);
+        if (!noPurchase.isEmpty()) {
+            promptActions.add("매입 입력 필요(" + noPurchase.size() + "개)");
+        }
+        promptActions.addAll(capped(rankedEstimateActions,
+                (count, rest) -> "외 " + count + "개 현장 견적 등록"));
+        PromptSections promptSections = new PromptSections(
+                capped(rankedEvaluated, (count, rest) -> "외 " + count + "개 (견적 합계 " + won(sum(rest, Ranked::first))
+                        + ", 매입 합계 " + won(sum(rest, Ranked::second)) + ")"),
+                capped(rankedNoPurchase, (count, rest) -> "외 " + count + "개 (견적 합계 " + won(sum(rest, Ranked::first))
+                        + ", 매입 미입력)"),
+                capped(rankedNoEstimate, (count, rest) -> {
+                    BigDecimal purchaseSum = sum(rest, Ranked::first);
+                    return purchaseSum.signum() == 0
+                            ? "외 " + count + "개 (견적·매입 미등록)"
+                            : "외 " + count + "개 (견적 미등록, 등록된 매입 합계 " + won(purchaseSum) + ")";
+                }),
+                capped(rankedBidding, (count, rest) -> "외 " + count + "개 (계약 전 견적 합계 "
+                        + won(sum(rest, Ranked::first)) + ")"),
+                List.copyOf(promptActions));
         return new DashboardSummaryFacts(
                 stats.getTotalSites(),
                 statusCounts(stats.getSitesByStatus()),
@@ -147,7 +207,29 @@ public record DashboardSummaryFacts(
                 won(evaluatedMargin),
                 rate,
                 hasData,
-                List.copyOf(names));
+                List.copyOf(names),
+                promptSections);
+    }
+
+    /**
+     * 상한 이하면 입력 순서 그대로(기존 프롬프트와 동일) 둔다. 넘치면 기준 금액 큰 순(같으면 입력 순)으로 상위
+     * {@link #PROMPT_LIST_LIMIT}개만 남기고, 나머지는 서버가 계산한 요약 한 줄로 바꾼다.
+     */
+    private static List<String> capped(List<Ranked> items, BiFunction<Integer, List<Ranked>, String> overflowLine) {
+        if (items.size() <= PROMPT_LIST_LIMIT) {
+            return items.stream().map(Ranked::line).toList();
+        }
+        List<Ranked> sorted = new ArrayList<>(items);
+        sorted.sort(Comparator.comparing(Ranked::key).reversed());
+        List<String> lines = new ArrayList<>(PROMPT_LIST_LIMIT + 1);
+        sorted.subList(0, PROMPT_LIST_LIMIT).forEach(r -> lines.add(r.line()));
+        List<Ranked> rest = sorted.subList(PROMPT_LIST_LIMIT, sorted.size());
+        lines.add(overflowLine.apply(rest.size(), rest));
+        return List.copyOf(lines);
+    }
+
+    private static BigDecimal sum(List<Ranked> items, Function<Ranked, BigDecimal> amount) {
+        return items.stream().map(amount).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /** 견적·매입이 하나도 없을 때 모델 대신 돌려줄 결정적 안내. */
@@ -235,12 +317,13 @@ public record DashboardSummaryFacts(
         }
         sb.append('\n');
 
-        section(sb, "손익 평가 대상 현장", evaluatedSites);
+        // 주의 현장은 전부, 나머지 목록은 금액 큰 순 상위 N개 + "외 N개(합계)" 한 줄.
+        section(sb, "손익 평가 대상 현장", promptSections.evaluatedSites());
         section(sb, "주의 현장 (서버 판정: 적자 또는 마진율 10% 미만)", warningSites);
-        section(sb, "매입 미입력 현장 (견적만 등록, 마진율 계산 제외)", noPurchaseSites);
-        section(sb, "견적 미등록 현장 (손실 아님, 데이터 없음)", noEstimateSites);
-        section(sb, "수주 전 현장 (계약 전, 손익 평가 제외)", biddingSites);
-        section(sb, "다음 할 일 (서버 판정, 이 목록만 옮길 것)", nextActions);
+        section(sb, "매입 미입력 현장 (견적만 등록, 마진율 계산 제외)", promptSections.noPurchaseSites());
+        section(sb, "견적 미등록 현장 (손실 아님, 데이터 없음)", promptSections.noEstimateSites());
+        section(sb, "수주 전 현장 (계약 전, 손익 평가 제외)", promptSections.biddingSites());
+        section(sb, "다음 할 일 (서버 판정, 이 목록만 옮길 것)", promptSections.nextActions());
 
         sb.append("위 사실만 사용해 요약을 작성하세요.");
         return sb.toString();
