@@ -5,6 +5,11 @@ import react from '@vitejs/plugin-react'
 // 기본값(개발) → MSW가 요청을 가로채므로 proxy 불필요
 const useMock = process.env.MSW_DISABLED !== 'true'
 
+// Node 25부터 내장 Web Storage(localStorage)가 기본으로 켜져 jsdom의 저장소를 가린다
+// (storage.setItem is not a function). 테스트 워커에서만 끄고, 플래그가 없는 하위 버전엔 넘기지 않는다
+const nodeMajor = Number(process.versions.node.split('.')[0])
+const testExecArgv = nodeMajor >= 25 ? ['--no-experimental-webstorage'] : []
+
 export default defineConfig({
   plugins: [react()],
   define: {
@@ -48,5 +53,8 @@ export default defineConfig({
     globals: true,
     setupFiles: './src/test/setup.ts',
     css: false,
+    poolOptions: {
+      forks: { execArgv: testExecArgv },
+    },
   },
 })
