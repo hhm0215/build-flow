@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import axiosInstance from './axiosInstance'
-import { ApiResponse, Estimate, EstimateCreateRequest, EstimateUpdateRequest, ParseResult } from '../types'
+import { ApiResponse, Estimate, EstimateCreateRequest, EstimateUpdateRequest, ParseResult, PhotoDraftResult } from '../types'
 import { SITES_KEY } from './sites.api'
 
 export const ESTIMATES_KEY = {
@@ -43,6 +43,16 @@ const parseEstimateFile = async (file: File) => {
   formData.append('file', file)
   const res = await axiosInstance.post<ApiResponse<ParseResult>>('/estimates/parse', formData, {
     timeout: 120_000,
+  })
+  return res.data.data
+}
+
+const createPhotoDraft = async (file: File) => {
+  const formData = new FormData()
+  formData.append('file', file)
+  // 로컬 비전 모델은 사진 한 장에 1~2분 걸릴 수 있다(백엔드 판독 제한 180초)
+  const res = await axiosInstance.post<ApiResponse<PhotoDraftResult>>('/estimates/photo-drafts', formData, {
+    timeout: 200_000,
   })
   return res.data.data
 }
@@ -101,5 +111,11 @@ export function useConfirmEstimate() {
 export function useParseEstimateFile() {
   return useMutation({
     mutationFn: parseEstimateFile,
+  })
+}
+
+export function useCreatePhotoDraft() {
+  return useMutation({
+    mutationFn: createPhotoDraft,
   })
 }

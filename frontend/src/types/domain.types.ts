@@ -160,6 +160,35 @@ export interface ParseResult {
   items: ParsedItemResult[]
 }
 
+// ── 사진 견적 초안 (백엔드 PhotoDraftResponse) ──
+/** PHOTO: 사진에 적힌 단가, HISTORY: 과거 견적 단가, NONE: 근거 없음(직접 입력) */
+export type PhotoPriceSource = 'PHOTO' | 'HISTORY' | 'NONE'
+
+export interface PhotoDraftItem extends ParsedItemResult {
+  priceSource: PhotoPriceSource
+  /** 과거 견적과 맞춘 방식. 맞춘 기록이 없으면 null */
+  matchType: 'EXACT' | 'SIMILAR' | null
+  referenceItemName: string | null
+  referenceEstimateId: number | null
+  referenceDate: string | null
+  historyMinUnitPrice: number | null
+  historyMaxUnitPrice: number | null
+  historyCount: number | null
+}
+
+export interface PhotoDraftResult {
+  draftId: number
+  fileName: string | null
+  title: string | null
+  provider: 'claude' | 'ollama'
+  model: string
+  itemCount: number
+  historyMatched: number
+  needsPrice: number
+  dictionarySize: number
+  items: PhotoDraftItem[]
+}
+
 // ── Purchase (매입) ───────────────────────────
 export interface Purchase {
   id: number

@@ -28,6 +28,7 @@ vi.mock('../../api/estimates.api', () => ({
   useCreateEstimate: () => ({ mutateAsync: estimates.create, isPending: false }),
 }))
 vi.mock('./UploadParseModal', () => ({ default: () => null }))
+vi.mock('./PhotoDraftModal', () => ({ default: () => null }))
 vi.mock('./EstimateConfirmModal', () => ({
   default: ({ estimate }: { estimate: Estimate }) => <div data-testid="confirm-target">{estimate.title}</div>,
 }))

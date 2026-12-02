@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
-import { FileText, GitBranch, History, Pencil, Plus, Trash2, Sparkles } from 'lucide-react'
+import { Camera, FileText, GitBranch, History, Pencil, Plus, Trash2, Sparkles } from 'lucide-react'
 import { Alert, Modal, Form, Input, InputNumber, DatePicker, Button } from 'antd'
 import SiteSelect from '../../components/SiteSelect'
 import dayjs from 'dayjs'
@@ -16,6 +16,7 @@ import { FilterSchema } from '../../hooks/useFilterParams'
 import { useListFilters } from '../../hooks/useListFilters'
 import { useEstimates, useCreateEstimate } from '../../api/estimates.api'
 import UploadParseModal from './UploadParseModal'
+import PhotoDraftModal from './PhotoDraftModal'
 import EstimateConfirmModal from './EstimateConfirmModal'
 import EstimateEditModal from './EstimateEditModal'
 import EstimateDeleteModal from './EstimateDeleteModal'
@@ -117,6 +118,7 @@ export default function EstimateListPage() {
 
   const [open, setOpen] = useState(presetSiteId != null)
   const [uploadOpen, setUploadOpen] = useState(false)
+  const [photoOpen, setPhotoOpen] = useState(false)
   const [confirmTarget, setConfirmTarget] = useState<Estimate | null>(null)
   const [editTarget, setEditTarget] = useState<Estimate | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Estimate | null>(null)
@@ -156,6 +158,13 @@ export default function EstimateListPage() {
     setUploadOpen(false)
     setOpen(true)
     form.setFieldsValue({ title: estimateTitleFromFileName(fileName) })
+  }
+
+  const handlePhotoConfirm = (items: ParsedItemResult[], title: string) => {
+    setPendingItems(items)
+    setPhotoOpen(false)
+    setOpen(true)
+    form.setFieldsValue({ title })
   }
 
   const handleCreateModalAfterOpen = (visible: boolean) => {
@@ -247,6 +256,22 @@ export default function EstimateListPage() {
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
+              onClick={() => setPhotoOpen(true)}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                padding: '8px 14px',
+                background: 'rgba(34,197,94,0.1)',
+                border: '1px solid rgba(34,197,94,0.35)',
+                borderRadius: 'var(--radius-sm)',
+                color: '#22c55e', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+              }}
+            >
+              <Camera size={14} strokeWidth={2.5} />
+              사진으로 견적
+            </motion.button>
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
               onClick={() => setOpen(true)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 6,
@@ -268,6 +293,12 @@ export default function EstimateListPage() {
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
         onConfirm={handleParsedConfirm}
+      />
+
+      <PhotoDraftModal
+        open={photoOpen}
+        onClose={() => setPhotoOpen(false)}
+        onConfirm={handlePhotoConfirm}
       />
 
       {confirmTarget && (
