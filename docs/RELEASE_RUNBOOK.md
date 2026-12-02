@@ -131,7 +131,7 @@ install -d -m 700 /root/buildflow-backups
 bash scripts/vps/predeploy_backup.sh /root/buildflow-backups
 ```
 
-마지막 줄이 `완료:`이고 `복원 행 수 일치`가 출력돼야 한다. 실패하면 **4단계로 가지 않고** `git switch --detach "$OLD_SHA"` 후 `$C start ...`(위와 같은 서비스)로 원래 상태를 되살린다. 백업 폴더(`buildflow.sql`·`warranty_uploads.tar`)는 민감 자료이므로 서버 밖 암호화 저장소로 옮긴다.
+마지막 줄이 `완료:`이고 `복원 행 수 일치`가 출력돼야 한다. 실패하면 **4단계로 가지 않고** `git switch --detach "$OLD_SHA"` 후 `$C start ...`(위와 같은 서비스)로 원래 상태를 되살린다. 백업 폴더(`buildflow.sql`·`warranty_uploads.tar`·`estimate_photos.tar`)는 민감 자료이므로 서버 밖 암호화 저장소로 옮긴다.
 
 ## 4. 새 컨테이너 기동
 

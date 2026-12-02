@@ -5,7 +5,7 @@
 #
 # 1) 앱 컨테이너(DB 쓰기 주체)가 멈춰 있는지 확인한다. 실행 중이면 중단한다.
 # 2) 7개 스키마를 mysqldump로 받고 테이블별 정확한 행 수를 기록한다.
-# 3) 보증 PDF volume을 tar로 묶는다(DB의 file_path가 가리키는 원본).
+# 3) 보증 PDF volume과 견적 사진 원본 volume을 tar로 묶는다(DB의 file_path·stored_path가 가리키는 원본).
 # 4) 임시 MySQL 컨테이너·volume에 덤프를 복원해 행 수가 같은지 확인하고, 그 임시 자원만 지운다.
 # 비밀번호는 컨테이너 환경변수에서만 읽고 명령행·파일·로그에 남기지 않는다. 운영 volume은 읽기만 한다.
 set -euo pipefail
@@ -14,6 +14,7 @@ umask 077
 OUT_ROOT=${1:?usage: predeploy_backup.sh <existing private output root>}
 MYSQL_CONTAINER=${MYSQL_CONTAINER:-buildflow-mysql}
 NOTIFICATION_CONTAINER=${NOTIFICATION_CONTAINER:-buildflow-notification}
+ESTIMATE_CONTAINER=${ESTIMATE_CONTAINER:-buildflow-estimate}
 WRITERS=(buildflow-auth buildflow-site buildflow-estimate buildflow-purchase buildflow-tax buildflow-notification buildflow-chat)
 SCHEMAS=(buildflow_auth buildflow_site buildflow_estimate buildflow_purchase buildflow_tax buildflow_notification buildflow_chat)
 
@@ -57,7 +58,7 @@ printf '%s\n' "$SQL_COUNTS" > "$OUT/count.sql"
 mysql_q < "$OUT/count.sql" | sort > "$OUT/source_counts.tsv"
 echo "  테이블 $(wc -l < "$OUT/source_counts.tsv")개, 행 합계 $(awk '{s+=$2} END {print s+0}' "$OUT/source_counts.tsv")"
 
-echo "2/4 보증 PDF volume"
+echo "2/4 업로드 volume(보증 PDF·견적 사진)"
 UPLOADS_VOLUME=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/app/uploads/warranties"}}{{.Name}}{{end}}{{end}}' "$NOTIFICATION_CONTAINER")
 [ -n "$UPLOADS_VOLUME" ] || fail "보증 업로드 volume을 찾지 못했다"
 APP_IMAGE=$(docker inspect -f '{{.Config.Image}}' "$NOTIFICATION_CONTAINER")
@@ -65,8 +66,20 @@ docker run --rm --user 0 --network none --entrypoint tar \
   -v "$UPLOADS_VOLUME:/src:ro" -v "$(host_path "$OUT"):/out" "$APP_IMAGE" -C /src -cf /out/warranty_uploads.tar .
 echo "  volume $UPLOADS_VOLUME, 파일 $(tar -tf - < "$OUT/warranty_uploads.tar" | grep -vc '/$' || true)개"
 
+# 견적 사진 원본(estimate_photo_drafts.stored_path). 이 volume을 처음 붙이는 배포 직전에는 아직 없으므로 없음으로 기록한다.
+PHOTOS_VOLUME=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/app/uploads/estimate-photos"}}{{.Name}}{{end}}{{end}}' "$ESTIMATE_CONTAINER" 2>/dev/null || true)
+CHECKSUM_FILES=(buildflow.sql warranty_uploads.tar source_counts.tsv)
+if [ -n "$PHOTOS_VOLUME" ]; then
+  docker run --rm --user 0 --network none --entrypoint tar \
+    -v "$PHOTOS_VOLUME:/src:ro" -v "$(host_path "$OUT"):/out" "$APP_IMAGE" -C /src -cf /out/estimate_photos.tar .
+  CHECKSUM_FILES+=(estimate_photos.tar)
+  echo "  견적 사진 volume $PHOTOS_VOLUME, 파일 $(tar -tf - < "$OUT/estimate_photos.tar" | grep -vc '/$' || true)개"
+else
+  echo "  견적 사진 volume 없음(사진 견적 기능 첫 배포 전)"
+fi
+
 echo "3/4 체크섬"
-(cd "$OUT" && sha256sum buildflow.sql warranty_uploads.tar source_counts.tsv > SHA256SUMS)
+(cd "$OUT" && sha256sum "${CHECKSUM_FILES[@]}" > SHA256SUMS)
 
 echo "4/4 격리 복원 확인"
 NONCE=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
@@ -105,7 +118,8 @@ echo "  복원 행 수 일치 ($(wc -l < "$OUT/restored_counts.tsv")개 테이�
   echo "created_utc=$STAMP"
   echo "mysql_image=$MYSQL_IMAGE"
   echo "uploads_volume=$UPLOADS_VOLUME"
+  echo "estimate_photos_volume=${PHOTOS_VOLUME:-none}"
   echo "tables=$(wc -l < "$OUT/source_counts.tsv")"
   echo "restore_check=PASS"
 } > "$OUT/summary.txt"
-echo "완료: $OUT (buildflow.sql·warranty_uploads.tar는 민감 자료다. 서버 밖 암호화 저장소로 옮겨 보관한다)"
+echo "완료: $OUT (buildflow.sql·업로드 tar는 민감 자료다. 서버 밖 암호화 저장소로 옮겨 보관한다)"
