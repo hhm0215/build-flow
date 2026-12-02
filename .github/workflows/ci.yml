@@ -471,7 +471,9 @@ jobs:
       - name: Test exposure validator
         run: python3 -m unittest discover -s scripts/vps -p 'test_verify_*_compose.py'
       - name: Validate root release wrapper syntax
-        run: bash -n scripts/vps/root/buildflow-release
+        run: |
+          bash -n scripts/vps/root/buildflow-release
+          bash -n scripts/vps/root/set_claude_key.sh
       - name: Validate Unix backup privacy gate
         run: |
           pwsh -NoProfile -File scripts/db/test-private-backup-path.ps1
