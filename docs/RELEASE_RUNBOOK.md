@@ -66,6 +66,16 @@ chmod 440 /etc/sudoers.d/buildflow-release && visudo -cf /etc/sudoers.d/buildflo
 
 이후 PC에서: `ssh buildflow-deploy@<서버> sudo buildflow-release status | schema | deploy <main SHA> | rollback <이전 SHA>`. 접속 시 호스트 키는 2026-10-22 확인한 ED25519 `SHA256:7bqzBJZH/AYX6h8HYLuhDR/0+vUjcFqqo8fUWLJ2zCs`와 일치해야 한다(PC `known_hosts`의 호스트명 항목은 재설치 전 키라 IP 항목으로 접속한다).
 
+### 사진 견적 판독 키 넣기 (`set_claude_key.sh`, root 1회)
+
+VPS는 메모리상 로컬 비전 모델을 돌릴 수 없어 사진 견적 판독에 Claude API 키가 필요하다. 키가 없으면 사진 견적은 503 안내만 하고 다른 기능에는 영향이 없다. Hostinger Web Console(root)에서:
+
+```bash
+sudo bash /opt/buildflow/scripts/vps/root/set_claude_key.sh
+```
+
+키는 보이지 않게 입력받아 `/opt/buildflow/.env`의 `CLAUDE_API_KEY` 한 줄만 바꾸고(소유자·권한 유지), `estimate-service`만 재빌드 없이 다시 띄운 뒤 컨테이너 안 키 길이를 출력한다. 빈 값을 넣으면 키를 지운다. 키를 넣으면 올린 견적 사진(거래처·금액 포함)이 Anthropic API로 전송된다. 이후 배포도 `.env`를 그대로 쓰므로 다시 넣을 필요가 없다.
+
 ### 운영 DDL 받기 (`schema`, 읽기 전용 — Flyway baseline 게이트용)
 
 `schema` 모드는 `docker exec buildflow-mysql`로 하드코딩한 7개 업무 스키마(`buildflow_auth/chat/estimate/purchase/tax/site/notification`)의 테이블 목록을 `information_schema.TABLES`에서 얻어 `SHOW CREATE TABLE`만 stdout으로 출력한다. `AUTO_INCREMENT=N`은 지우고, 데이터 행·사용자 계정·비밀값은 조회하지 않으며 쓰기·재기동도 없다. 출력은 앞에 `-- schema:`/`-- table:` 표식이 붙은 텍스트다.
