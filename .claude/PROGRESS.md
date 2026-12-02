@@ -5,6 +5,11 @@
 
 ## 현재 브랜치·PR: 실행 시 `git status --short --branch`와 열린 GitHub PR을 실측 (문서에 HEAD를 고정하지 않음)
 
+## 완료된 작업 — 사진으로 견적 초안 만들기 (2026-12-02, PR #310~#313)
+
+- 사용자 요청: 사진을 찍어 올리면 과거 견적 기반으로 초안 작성. #310 `POST /api/v1/estimates/photo-drafts`(원본 SHA-256 보관·Flyway V3 `estimate_photo_drafts`, 판독기 Claude 키 있으면 Claude→로컬 Ollama `qwen2.5vl:3b`, 과거 견적 단가 사전·편집 거리 유사 품목), #311 화면(업로드 창·단가 근거 표시·작성 화면 채움, 모델 keep_alive 2분), #312 배포 전 백업에 사진 원본 volume 포함(로컬 리허설 복원 행 수·사진 체크섬 일치), #313 CI Maven Central 429 반복 → Google 미러 우선.
+- 로컬 실데이터 실측: 합성 견적 사진 34초에 6/6 품목, 과거 단가 5개 자동 채움. 메모리 관리용 `.local/mac-memory.yml`(컨테이너 상한, 13개 약 3.5GB). 자동 재개 `autoContinueAtUsageLimit` 켬. 사용자 위임(12-02): main 병합·VPS 배포도 에이전트 판단.
+
 ## 완료된 작업 — Mac 이관 정비·main 릴리스 (2026-12-02, PR #306~#308)
 
 - 작업 PC가 Mac으로 바뀜(Windows에서 11-22 이관). VPS SSH 접속 설정(`~/.ssh/config` Host `buildflow-vps`, 고정 known_hosts, 지문 런북 일치) 후 읽기 전용 `buildflow-release status`: HEAD `ddae48a`, 16개 Up, 공개 200·무인증 401. `buildflow-site`만 14시간 전 재시작(원인 미확인, deploy 계정 Docker 로그 권한 없음). 래퍼에 `schema` 모드 여전히 없음.
@@ -1175,7 +1180,7 @@
 
 ## 다음 세션 진입점 (2026-12-02 갱신)
 
-**Git 상태**: `main`은 PR #306 병합 `85b7a84`(develop #305까지 반영). `develop`은 #307·#308 병합과 이 기록 PR까지. PR 병합은 `scripts/agents/merge_pr.py <번호> --wait`로만. 작업은 `origin/develop` 기준 기능 브랜치→`develop` PR(CI·SHA 대조 후 병합)로 진행한다. main 병합은 CI만 돌고 VPS 자동 배포는 없다.
+**Git 상태**: `main`은 PR #306 병합 `85b7a84`. `develop`은 #307~#313(사진 견적·백업·미러)과 기록 PR까지 — 다음 main 릴리스·VPS 배포 대상. PR 병합은 `scripts/agents/merge_pr.py <번호> --wait`로만. 작업은 `origin/develop` 기준 기능 브랜치→`develop` PR(CI·SHA 대조 후 병합)로 진행한다. main 병합은 CI만 돌고 VPS 자동 배포는 없다.
 
 **작업 PC(2026-12-02~ Mac)**: `export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home` 필요(시스템 java 없음). Node 25. RAM 16GB에 다른 에이전트가 함께 돌아 Docker 전체 스택은 여유 확인 후. VPS는 `ssh buildflow-vps`.
 
