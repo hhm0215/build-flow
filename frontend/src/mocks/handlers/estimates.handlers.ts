@@ -1,7 +1,7 @@
 import { http, HttpResponse, delay } from 'msw'
 import { archivedSiteCreateError, archivedSiteLockError } from './sites.handlers'
 import { mockEstimates } from '../data/estimates.data'
-import { ApiResponse, Estimate, EstimateCreateRequest, EstimateUpdateRequest, ParseResult } from '../../types'
+import { ApiResponse, Estimate, EstimateCreateRequest, EstimateUpdateRequest, ParseResult, PhotoDraftResult } from '../../types'
 import { validateEstimateAmounts } from '../../utils/estimate'
 
 let estimates = [...mockEstimates]
@@ -167,6 +167,47 @@ export const estimatesHandlers = [
         : e))
     estimates[index] = { ...target, status: 'CONFIRMED', updatedAt: now }
     return HttpResponse.json<ApiResponse<Estimate>>({ success: true, data: estimates[index], error: null })
+  }),
+
+  http.post<never, never, ApiResponse<PhotoDraftResult | null>>('/api/v1/estimates/photo-drafts', async ({ request }) => {
+    const formData = await request.formData()
+    const file = formData.get('file')
+    if (!(file instanceof File) || !/\.(jpe?g|png|webp)$/i.test(file.name)) {
+      return HttpResponse.json(
+        { success: false, data: null, error: 'JPG·PNG·WebP 사진만 올릴 수 있습니다(10MB 이하).' },
+        { status: 400 },
+      )
+    }
+
+    await delay(1500)
+
+    const base = {
+      matchType: null, referenceItemName: null, referenceEstimateId: null, referenceDate: null,
+      historyMinUnitPrice: null, historyMaxUnitPrice: null, historyCount: null,
+    }
+    const items: PhotoDraftResult['items'] = [
+      {
+        ...base, itemName: '강화유리 12T', unit: '㎡', quantity: 12.5, unitPrice: 160000, amount: 2000000,
+        priceSource: 'HISTORY', matchType: 'EXACT', referenceItemName: '강화유리 12T', referenceEstimateId: 1,
+        referenceDate: '2026-05-20', historyMinUnitPrice: 150000, historyMaxUnitPrice: 160000, historyCount: 4,
+      },
+      {
+        ...base, itemName: '실리콘 코킹 (투명)', unit: 'm', quantity: 40, unitPrice: 3500, amount: 140000,
+        priceSource: 'HISTORY', matchType: 'SIMILAR', referenceItemName: '실리콘코킹', referenceEstimateId: 2,
+        referenceDate: '2026-03-02', historyMinUnitPrice: 3000, historyMaxUnitPrice: 3500, historyCount: 2,
+      },
+      { ...base, itemName: '경량 칸막이 (65형)', unit: '㎡', quantity: 24.5, unitPrice: 45000, amount: 1102500, priceSource: 'PHOTO' },
+      { ...base, itemName: '방수 시트', unit: '식', quantity: 1, unitPrice: 0, amount: 0, priceSource: 'NONE' },
+    ]
+
+    return HttpResponse.json({
+      success: true,
+      data: {
+        draftId: 1, fileName: file.name, title: '성수동 카페 인테리어', provider: 'ollama', model: 'qwen2.5vl:3b',
+        itemCount: items.length, historyMatched: 2, needsPrice: 1, dictionarySize: 1200, items,
+      },
+      error: null,
+    })
   }),
 
   http.post<never, never, ApiResponse<ParseResult | null>>('/api/v1/estimates/parse', async ({ request }) => {

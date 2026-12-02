@@ -79,6 +79,7 @@ ollama:
     # 사진 견적 판독용 로컬 비전 모델(사진이 외부로 나가지 않음)
     vision-model: ${OLLAMA_VISION_MODEL:qwen2.5vl:3b}
     vision-timeout: ${OLLAMA_VISION_TIMEOUT:180}
+    vision-keep-alive: ${OLLAMA_VISION_KEEP_ALIVE:2m}
 
 # 사진 견적 판독용 Claude API. 키가 비어 있으면 사용하지 않고 로컬 모델만 쓴다(키가 있으면 사진이 Anthropic으로 전송됨)
 claude:
