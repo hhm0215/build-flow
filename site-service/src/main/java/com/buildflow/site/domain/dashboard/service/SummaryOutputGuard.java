@@ -21,7 +21,9 @@ import java.util.stream.Collectors;
  *   <li>외국 문자: 한글 문장에 라틴·한자·키릴·가나·태국 문자 덩어리가 섞임("마argin율"). 사실 목록(현장명·상태 원문 등)에
  *       원래 있던 덩어리와 {@link #ALLOWED_FOREIGN_TOKENS}는 허용한다.</li>
  *   <li>모르는 현장명: 알려진 현장명을 지운 뒤에도 "OO현장"처럼 붙은 이름이나 "OO (시공 중)"처럼 상태 라벨이 붙은 이름이 남음.</li>
- *   <li>새 숫자: 원·% 단위 숫자가 사실 목록의 값(부호 무시)과 다르거나 만·억 같은 단위로 바뀜("8,000만 원").</li>
+ *   <li>새 숫자: 원·% 단위 숫자가 사실 목록의 값(부호 무시)과 다르거나 만·억 같은 단위로 바뀜("8,000만 원").
+ *       사실 목록은 프롬프트 그대로라 상한으로 잘린 현장의 개별 금액은 허용하지 않고, 서버가 계산한 "외 N개(합계 X원)"의
+ *       합계만 허용한다.</li>
  *   <li>할 일 모순: 서버가 정한 할 일이 있는데 "조치할 일은 없습니다"를 덧붙임.</li>
  *   <li>매입 미입력 오해: 매입 미입력 현장이 있는데 "매입 0원"으로 옮기거나 "주의할 현장이 없습니다"로 단정.</li>
  * </ul>
@@ -77,7 +79,8 @@ final class SummaryOutputGuard {
         }
         String factText = facts.toPrompt();
         Set<String> violations = new LinkedHashSet<>();
-        if (hasForeignToken(output, factText)) {
+        // 프롬프트는 섹션당 상위 N개만 나열하므로 잘린 현장명의 외국 문자도 알려진 이름으로 함께 허용한다.
+        if (hasForeignToken(output, factText + "\n" + String.join("\n", facts.siteNames()))) {
             violations.add(FOREIGN_SCRIPT);
         }
         if (hasUnknownSite(output, facts.siteNames())) {

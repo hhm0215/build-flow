@@ -5,6 +5,16 @@
 
 ## 현재 브랜치·PR: 실행 시 `git status --short --branch`와 열린 GitHub PR을 실측 (문서에 HEAD를 고정하지 않음)
 
+## 완료된 작업 — 사진으로 견적 초안 만들기 (2026-12-02, PR #310~#313)
+
+- 사용자 요청: 사진을 찍어 올리면 과거 견적 기반으로 초안 작성. #310 `POST /api/v1/estimates/photo-drafts`(원본 SHA-256 보관·Flyway V3 `estimate_photo_drafts`, 판독기 Claude 키 있으면 Claude→로컬 Ollama `qwen2.5vl:3b`, 과거 견적 단가 사전·편집 거리 유사 품목), #311 화면(업로드 창·단가 근거 표시·작성 화면 채움, 모델 keep_alive 2분), #312 배포 전 백업에 사진 원본 volume 포함(로컬 리허설 복원 행 수·사진 체크섬 일치), #313 CI Maven Central 429 반복 → Google 미러 우선.
+- 로컬 실데이터 실측: 합성 견적 사진 34초에 6/6 품목, 과거 단가 5개 자동 채움. 메모리 관리용 `.local/mac-memory.yml`(컨테이너 상한, 13개 약 3.5GB). 자동 재개 `autoContinueAtUsageLimit` 켬. 사용자 위임(12-02): main 병합·VPS 배포도 에이전트 판단.
+
+## 완료된 작업 — Mac 이관 정비·main 릴리스 (2026-12-02, PR #306~#308)
+
+- 작업 PC가 Mac으로 바뀜(Windows에서 11-22 이관). VPS SSH 접속 설정(`~/.ssh/config` Host `buildflow-vps`, 고정 known_hosts, 지문 런북 일치) 후 읽기 전용 `buildflow-release status`: HEAD `ddae48a`, 16개 Up, 공개 200·무인증 401. `buildflow-site`만 14시간 전 재시작(원인 미확인, deploy 계정 Docker 로그 권한 없음). 래퍼에 `schema` 모드 여전히 없음.
+- #306 develop→main 릴리스(#290~#305, main `85b7a84`, VPS 미배포). #307 대시보드 AI 요약 사실 목록 섹션별 상한(11-04 PR 없이 남은 브랜치 마무리, site-service 112 테스트 PASS). #308 Node 25 내장 Web Storage가 jsdom을 가려 vitest 38개 실패 → 테스트 워커에만 `--no-experimental-webstorage`(341/341).
+
 ## 완료된 작업 — 배포 후 화면 캐시 오류·로컬 세금계산서/매입·2024 견적 적재 (2026-11-04, PR #302~#304)
 
 - #302 프론트 재배포 뒤 옛 index.html이 없는 청크를 요청해 "문제가 생겼습니다"로 막히던 결함(로컬 실측): index.html no-cache, `/assets` immutable·없는 자산 404(text/plain), 청크 실패 1회 자동 새로고침. 로컬 curl·브라우저 재확인.
@@ -1168,15 +1178,17 @@
 | estimate.parsed | estimate-service | site-service | ✅ 발행+소비 구현 |
 | purchase.registered | purchase-service | site-service | ✅ 발행+소비 구현 |
 
-## 다음 세션 진입점 (2026-11-01 갱신)
+## 다음 세션 진입점 (2026-12-02 갱신)
 
-**Git 상태**: `main`은 PR #289 병합 `ddae48a`. `develop`은 PR #304 병합 `7f1e12e`까지(그 뒤 기록 PR). PR 병합은 `scripts/agents/merge_pr.py <번호> --wait`로만. 작업은 `origin/develop` 기준 기능 브랜치→`develop` PR(CI·SHA 대조 후 병합)로 진행한다. main 병합은 CI만 돌고 VPS 자동 배포는 없다.
+**Git 상태**: `main`은 PR #306 병합 `85b7a84`. `develop`은 #307~#313(사진 견적·백업·미러)과 기록 PR까지 — 다음 main 릴리스·VPS 배포 대상. PR 병합은 `scripts/agents/merge_pr.py <번호> --wait`로만. 작업은 `origin/develop` 기준 기능 브랜치→`develop` PR(CI·SHA 대조 후 병합)로 진행한다. main 병합은 CI만 돌고 VPS 자동 배포는 없다.
 
-**로컬 실데이터**: 로컬 스택은 `bf-audit`(origin/develop 작업 폴더)에서 `.local/local-gateway-port.yml` override(gateway 18080, redis 16379)로 기동, 프론트 http://localhost:3000. 적재 도구 `scripts/import/`, 백업·ledger는 저장소 밖 `Documents/Dev/build-flow-backups/`.
+**작업 PC(2026-12-02~ Mac)**: `export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home` 필요(시스템 java 없음). Node 25. RAM 16GB에 다른 에이전트가 함께 돌아 Docker 전체 스택은 여유 확인 후. VPS는 `ssh buildflow-vps`.
 
-**VPS 상태**: 2026-11-04 사용자 요청으로 BuildFlow 재가동 확인 후 `sudo buildflow-release deploy ddae48a…` EXIT 0(4c4ca8c→ddae48a, DB 마이그레이션 없음, 공개 / 200·무인증 API 401, 16개 컨테이너 Up). 되돌리기: `sudo buildflow-release rollback 4c4ca8c69bbc6c1f2741e5ec519b3394ce612ad0`. 다른 프로젝트 봇은 이미 내려가 있었고 80/443은 BuildFlow Caddy가 사용. Caddy 컨테이너는 래퍼가 재생성하지 않아 #265 HSTS·중복 헤더 제거 Caddyfile 변경은 Caddy 재적재(root) 전까지 미반영. 운영 DB 실데이터 입력은 여전히 보류(로컬 개발 DB만).
+**로컬 실데이터**: (Windows 시절) `bf-audit` 폴더·`.local/local-gateway-port.yml` override로 기동했다. Mac에는 그 폴더·override가 없고 Docker 볼륨이 `build-flow_*`·`buildflow_*` 두 벌이라 실데이터 위치를 기동 전 확인한다. 적재 도구 `scripts/import/`, 백업·ledger는 저장소 밖 `Documents/Dev/build-flow-backups/`.
 
-**다음 작업**: `.claude/BACKLOG.md`. 실데이터 입력 전 게이트(실제 운영 백업 외부 복원, 운영 DDL 대조, 롤백 훈련, 보안 게이트)는 모두 VPS가 필요해 보류 중이다. 진행률 69/100(2026-11-01 채점).
+**VPS 상태**: 2026-12-02 읽기 전용 확인 — HEAD `ddae48a` 그대로(main `85b7a84` 미배포), 16개 Up, 200/401. 2026-11-04 사용자 요청으로 BuildFlow 재가동 확인 후 `sudo buildflow-release deploy ddae48a…` EXIT 0(4c4ca8c→ddae48a, DB 마이그레이션 없음, 공개 / 200·무인증 API 401, 16개 컨테이너 Up). 되돌리기: `sudo buildflow-release rollback 4c4ca8c69bbc6c1f2741e5ec519b3394ce612ad0`. 다른 프로젝트 봇은 이미 내려가 있었고 80/443은 BuildFlow Caddy가 사용. Caddy 컨테이너는 래퍼가 재생성하지 않아 #265 HSTS·중복 헤더 제거 Caddyfile 변경은 Caddy 재적재(root) 전까지 미반영. 운영 DB 실데이터 입력은 여전히 보류(로컬 개발 DB만).
+
+**다음 작업**: `.claude/BACKLOG.md`. 실데이터 입력 전 게이트(실제 운영 백업 외부 복원, 운영 DDL 대조, 롤백 훈련, 보안 게이트)는 VPS 재연동(2026-12-01)으로 다시 진행 가능하나 백업 외부 반출·`schema` 래퍼 재설치는 root가 필요하다. 진행률 69/100(2026-11-04 채점).
 
 **로컬 Docker**: 2026-10-31 남은 소켓 폴더(`%LOCALAPPDATA%\Docker
 un`, `%LOCALAPPDATA%\docker-secrets-engine`)를 이름만 바꿔 비켜 두고 복구했다(볼륨 유지, 공장 초기화 금지). 격리 테스트 스크립트는 푸시 전에 로컬에서 먼저 실행한다.

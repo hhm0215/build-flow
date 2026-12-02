@@ -76,6 +76,22 @@ ollama:
     url: ${OLLAMA_URL:http://localhost:11434}
     model: ${OLLAMA_MODEL:qwen2.5:7b}
     timeout: 120
+    # 사진 견적 판독용 로컬 비전 모델(사진이 외부로 나가지 않음)
+    vision-model: ${OLLAMA_VISION_MODEL:qwen2.5vl:3b}
+    vision-timeout: ${OLLAMA_VISION_TIMEOUT:180}
+    vision-keep-alive: ${OLLAMA_VISION_KEEP_ALIVE:2m}
+
+# 사진 견적 판독용 Claude API. 키가 비어 있으면 사용하지 않고 로컬 모델만 쓴다(키가 있으면 사진이 Anthropic으로 전송됨)
+claude:
+  api:
+    key: ${CLAUDE_API_KEY:}
+    vision-model: ${CLAUDE_VISION_MODEL:claude-opus-5-5}
+    timeout: 120
+
+estimate:
+  photo:
+    # 사진 원본 보관소(내용 SHA-256 이름, 덮어쓰기 없음). Docker는 볼륨 경로로 override
+    storage-dir: ${ESTIMATE_PHOTO_DIR:./data/estimate-photos}
 
 management:
   endpoints:
