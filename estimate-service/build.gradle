@@ -17,8 +17,10 @@ dependencies {
     runtimeOnly 'com.mysql:mysql-connector-j'
     // Apache POI — 엑셀 파싱
     implementation 'org.apache.poi:poi-ooxml:5.3.0'
-    // Claude API HTTP 호출
+    // Ollama HTTP 호출(WebClient)
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
+    // 사진 견적 판독(Claude API, CLAUDE_API_KEY가 있을 때만 사용)
+    implementation 'com.anthropic:anthropic-java:3.3.0'
     implementation 'io.micrometer:micrometer-tracing-bridge-brave'
     implementation 'io.zipkin.reporter2:zipkin-reporter-brave'
     testImplementation 'org.springframework.kafka:spring-kafka-test'

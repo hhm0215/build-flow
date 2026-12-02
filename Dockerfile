@@ -27,6 +27,8 @@ FROM eclipse-temurin:17-jre-jammy
 ENV TZ=Asia/Seoul
 WORKDIR /app
 RUN groupadd -r spring && useradd -r -g spring spring
+# 견적 사진 원본 볼륨이 처음 마운트될 때 이 소유권을 이어받아 spring 사용자로 쓸 수 있게 한다
+RUN mkdir -p /app/uploads/estimate-photos && chown -R spring:spring /app/uploads
 USER spring:spring
 
 ARG SERVICE_NAME

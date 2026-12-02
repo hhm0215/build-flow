@@ -145,7 +145,10 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       # 기본은 호스트 native Ollama. Compose Ollama profile은 http://ollama:11434로 override한다.
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      # 사진 견적 판독: 키가 비면 로컬 비전 모델만 사용(키가 있으면 사진이 Anthropic으로 전송됨)
       CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}
+      OLLAMA_VISION_MODEL: ${OLLAMA_VISION_MODEL:-qwen2.5vl:3b}
+      ESTIMATE_PHOTO_DIR: /app/uploads/estimate-photos
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
     depends_on:
       eureka-server:
@@ -156,6 +159,8 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+    volumes:
+      - estimate_photos:/app/uploads/estimate-photos
     networks:
       - buildflow-net
 
@@ -358,3 +363,4 @@ networks:
 
 volumes:
   warranty_uploads:
+  estimate_photos:
