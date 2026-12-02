@@ -22,13 +22,16 @@ public class OllamaPhotoReader implements EstimatePhotoReader {
     private final WebClient ollamaWebClient;
     private final String model;
     private final int timeoutSeconds;
+    private final String keepAlive;
 
     public OllamaPhotoReader(@Qualifier("ollamaWebClient") WebClient ollamaWebClient,
                              @Value("${ollama.api.vision-model:qwen2.5vl:3b}") String model,
-                             @Value("${ollama.api.vision-timeout:180}") int timeoutSeconds) {
+                             @Value("${ollama.api.vision-timeout:180}") int timeoutSeconds,
+                             @Value("${ollama.api.vision-keep-alive:2m}") String keepAlive) {
         this.ollamaWebClient = ollamaWebClient;
         this.model = model;
         this.timeoutSeconds = timeoutSeconds;
+        this.keepAlive = keepAlive;
     }
 
     @Override
@@ -52,6 +55,8 @@ public class OllamaPhotoReader implements EstimatePhotoReader {
                 "model", model,
                 "stream", false,
                 "format", "json",
+                // 비전 모델(수 GB)이 판독 후 메모리에 오래 남지 않게 짧게 내린다(Ollama 기본 5분)
+                "keep_alive", keepAlive,
                 "options", Map.of("temperature", 0),
                 "messages", List.of(Map.of(
                         "role", "user",
