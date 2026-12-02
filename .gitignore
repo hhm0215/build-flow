@@ -63,3 +63,6 @@ docs/.vps_known_hosts
 
 # Local QA admin credentials (scripts/qa/local_e2e.py, never commit)
 .local/
+
+# 사진 견적 원본 보관소(bootRun 기본 경로)
+**/data/estimate-photos/

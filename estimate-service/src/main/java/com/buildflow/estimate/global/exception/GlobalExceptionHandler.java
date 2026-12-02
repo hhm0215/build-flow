@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 @Slf4j
 @RestControllerAdvice
@@ -54,6 +55,13 @@ public class GlobalExceptionHandler {
         log.warn("MissingServletRequestParameterException: name={}", e.getParameterName());
         return ResponseEntity.badRequest()
                 .body(ApiResponse.error("필수 요청 값이 없습니다: " + e.getParameterName()));
+    }
+
+    /** 10MB를 넘는 업로드(사진·엑셀)는 서버 오류가 아니라 입력 오류다. */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMaxUploadSize(MaxUploadSizeExceededException e) {
+        log.warn("MaxUploadSizeExceededException");
+        return ResponseEntity.badRequest().body(ApiResponse.error("파일은 10MB 이하만 올릴 수 있습니다."));
     }
 
     @ExceptionHandler(Exception.class)

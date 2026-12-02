@@ -26,7 +26,14 @@ public enum ErrorCode {
     INVALID_FILE_FORMAT(HttpStatus.BAD_REQUEST, "xlsx 형식의 파일만 업로드 가능합니다."),
     EXCEL_PARSE_FAILED(HttpStatus.UNPROCESSABLE_ENTITY, "엑셀 파일 파싱에 실패했습니다."),
     OLLAMA_API_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "AI 파싱 서비스에 연결할 수 없습니다. Ollama가 실행 중인지 확인해주세요."),
-    OLLAMA_PARSE_FAILED(HttpStatus.UNPROCESSABLE_ENTITY, "AI가 공내역서 항목을 추출하지 못했습니다. 파일 형식을 확인해주세요.");
+    OLLAMA_PARSE_FAILED(HttpStatus.UNPROCESSABLE_ENTITY, "AI가 공내역서 항목을 추출하지 못했습니다. 파일 형식을 확인해주세요."),
+
+    // Photo draft
+    INVALID_PHOTO_FORMAT(HttpStatus.BAD_REQUEST, "JPG·PNG·WebP 사진만 올릴 수 있습니다(10MB 이하)."),
+    PHOTO_STORAGE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "사진 원본을 보관하지 못했습니다. 잠시 후 다시 시도해 주세요."),
+    PHOTO_READER_BUSY(HttpStatus.TOO_MANY_REQUESTS, "다른 사진을 읽는 중입니다. 잠시 후 다시 시도해 주세요."),
+    PHOTO_READ_FAILED(HttpStatus.UNPROCESSABLE_ENTITY, "사진에서 견적 품목을 읽지 못했습니다. 표가 잘 보이게 다시 찍어 주세요."),
+    PHOTO_READER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "사진을 읽을 AI에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.");
 
     private final HttpStatus status;
     private final String message;
