@@ -4,7 +4,9 @@ import com.buildflow.estimate.domain.draft.service.PhotoDraftService;
 import com.buildflow.estimate.domain.draft.service.PhotoStorage;
 import com.buildflow.estimate.domain.estimate.dto.EstimateResponse;
 import com.buildflow.estimate.domain.estimate.service.EstimateService;
+import com.buildflow.estimate.domain.estimate.entity.EstimateStatus;
 import com.buildflow.estimate.domain.export.dto.ExportTemplateResponse;
+import com.buildflow.estimate.domain.export.dto.XlsxSyncPreviewResponse;
 import com.buildflow.estimate.domain.export.entity.EstimateExportTemplate;
 import com.buildflow.estimate.domain.export.repository.EstimateExportTemplateRepository;
 import com.buildflow.estimate.global.exception.BusinessException;
@@ -19,6 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+import java.util.Objects;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -37,6 +43,7 @@ import java.util.Optional;
 public class EstimateExportService {
 
     static final long MAX_TEMPLATE_BYTES = 5L * 1024 * 1024;
+    static final long MAX_SYNC_BYTES = 5L * 1024 * 1024;
     private static final byte[] ZIP_SIGNATURE = {0x50, 0x4B, 0x03, 0x04};
 
     private final EstimateExportTemplateRepository templateRepository;
@@ -116,6 +123,40 @@ public class EstimateExportService {
             log.error("견적서 엑셀 생성 실패 estimateId={}", estimateId, e);
             throw new BusinessException(ErrorCode.EXPORT_TEMPLATE_STORAGE_FAILED);
         }
+    }
+
+    /** 엑셀에서 고친 파일을 읽어 어느 견적을 어떻게 바꾸는지 미리 보여준다(저장 안 함). */
+    @Transactional(readOnly = true)
+    public XlsxSyncPreviewResponse previewSync(MultipartFile file) {
+        byte[] data;
+        try {
+            data = file.getBytes();
+        } catch (IOException e) {
+            throw new BusinessException(ErrorCode.INVALID_SYNC_FILE);
+        }
+        if (data.length == 0 || data.length > MAX_SYNC_BYTES || !startsWithZip(data)) {
+            throw new BusinessException(ErrorCode.INVALID_SYNC_FILE);
+        }
+        XlsxEstimateReader.Result read;
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(data))) {
+            read = XlsxEstimateReader.read(wb).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_SYNC_FILE));
+        } catch (IOException | RuntimeException e) {
+            if (e instanceof BusinessException be) {
+                throw be;
+            }
+            throw new BusinessException(ErrorCode.INVALID_SYNC_FILE);
+        }
+        EstimateResponse estimate = estimateService.findById(read.estimateId());
+        List<XlsxSyncPreviewResponse.Item> items = read.items().stream()
+                .map(i -> new XlsxSyncPreviewResponse.Item(i.excelRow(), i.itemName(), i.size(), i.unit(), i.quantity(), i.unitPrice(),
+                        i.quantity().multiply(i.unitPrice()).setScale(2, RoundingMode.HALF_UP), i.note()))
+                .toList();
+        BigDecimal newTotal = items.stream().map(XlsxSyncPreviewResponse.Item::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        String current = estimate.getUpdatedAt() == null ? "" : estimate.getUpdatedAt().toString();
+        boolean versionChanged = !Objects.equals(current, read.exportedVersion() == null ? "" : read.exportedVersion());
+        return new XlsxSyncPreviewResponse(estimate.getId(), estimate.getTitle(), estimate.getStatus().name(),
+                estimate.getStatus() == EstimateStatus.DRAFT, versionChanged, items, estimate.getItems(),
+                estimate.getTotalAmount(), newTotal, read.errors(), read.warnings());
     }
 
     /** 현장명·수신처는 머리 칸을 채우는 보조 정보라 현장 서비스 장애 때는 비워 두고 내려받기는 진행한다. */

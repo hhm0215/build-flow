@@ -65,6 +65,8 @@ class EstimateExportServiceTest {
     private static EstimateResponse estimate() {
         return EstimateResponse.builder()
                 .id(5L).siteId(3L).title("1차 견적").estimateDate(LocalDate.parse("2026-12-03"))
+                .status(com.buildflow.estimate.domain.estimate.entity.EstimateStatus.DRAFT)
+                .totalAmount(new BigDecimal("300000.00"))
                 .updatedAt(LocalDateTime.parse("2026-12-03T09:00:00"))
                 .items(List.of(EstimateItemResponse.builder()
                         .itemName("강화유리").size("1200*2400").unit("EA")
@@ -135,5 +137,46 @@ class EstimateExportServiceTest {
         try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(file.content()))) {
             assertThat(wb.getSheetAt(0).getRow(12).getCell(2).getStringCellValue()).isEqualTo("강화유리");
         }
+    }
+
+    @Test
+    void 내려받은_파일을_다시_올리면_같은_견적과_품목을_미리_보여준다() throws IOException {
+        service.registerTemplate(xlsx(SyntheticTemplate.bytes()));
+        when(estimateService.findById(5L)).thenReturn(estimate());
+        byte[] exported = service.export(5L).content();
+
+        var preview = service.previewSync(xlsx(exported));
+
+        assertThat(preview.estimateId()).isEqualTo(5L);
+        assertThat(preview.editable()).isTrue();
+        assertThat(preview.versionChanged()).isFalse();
+        assertThat(preview.errors()).isEmpty();
+        assertThat(preview.items()).hasSize(1);
+        assertThat(preview.items().get(0).size()).isEqualTo("1200*2400");
+        assertThat(preview.newTotal()).isEqualByComparingTo("300000");
+    }
+
+    @Test
+    void 내려받은_뒤_사이트에서_견적이_바뀌었으면_알려준다() throws IOException {
+        service.registerTemplate(xlsx(SyntheticTemplate.bytes()));
+        when(estimateService.findById(5L)).thenReturn(estimate());
+        byte[] exported = service.export(5L).content();
+        EstimateResponse changed = EstimateResponse.builder().id(5L).siteId(3L).title("1차 견적")
+                .status(com.buildflow.estimate.domain.estimate.entity.EstimateStatus.CONFIRMED)
+                .updatedAt(LocalDateTime.parse("2026-12-04T08:00:00")).totalAmount(BigDecimal.ZERO).items(List.of()).build();
+        when(estimateService.findById(5L)).thenReturn(changed);
+
+        var preview = service.previewSync(xlsx(exported));
+
+        assertThat(preview.versionChanged()).isTrue();
+        assertThat(preview.editable()).isFalse();
+    }
+
+    @Test
+    void 사이트에서_내려받지_않은_엑셀은_거절한다() throws IOException {
+        assertThatThrownBy(() -> service.previewSync(xlsx(SyntheticTemplate.bytes())))
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.INVALID_SYNC_FILE);
+        assertThatThrownBy(() -> service.previewSync(xlsx("plain".getBytes())))
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.INVALID_SYNC_FILE);
     }
 }

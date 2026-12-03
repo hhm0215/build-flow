@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
-import { Camera, Download, FileSpreadsheet, FileText, GitBranch, History, Pencil, Plus, Trash2, Sparkles } from 'lucide-react'
+import { Camera, Download, FileSpreadsheet, FileText, FileUp, GitBranch, History, Pencil, Plus, Trash2, Sparkles } from 'lucide-react'
 import { Alert, Modal, Form, Input, InputNumber, DatePicker, Button, message } from 'antd'
 import SiteSelect from '../../components/SiteSelect'
 import dayjs from 'dayjs'
@@ -18,6 +18,7 @@ import { useEstimates, useCreateEstimate, downloadEstimateXlsx, EstimateExportEr
 import UploadParseModal from './UploadParseModal'
 import PhotoDraftModal from './PhotoDraftModal'
 import ExportTemplateModal from './ExportTemplateModal'
+import XlsxSyncModal from './XlsxSyncModal'
 import EstimateConfirmModal from './EstimateConfirmModal'
 import EstimateEditModal from './EstimateEditModal'
 import EstimateDeleteModal from './EstimateDeleteModal'
@@ -121,6 +122,7 @@ export default function EstimateListPage() {
   const [uploadOpen, setUploadOpen] = useState(false)
   const [photoOpen, setPhotoOpen] = useState(false)
   const [templateOpen, setTemplateOpen] = useState(false)
+  const [syncOpen, setSyncOpen] = useState(false)
   const [templateNotice, setTemplateNotice] = useState<string | null>(null)
   const [exportingId, setExportingId] = useState<number | null>(null)
 
@@ -312,6 +314,22 @@ export default function EstimateListPage() {
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
+              onClick={() => setSyncOpen(true)}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                padding: '8px 14px',
+                background: 'rgba(16,185,129,0.08)',
+                border: '1px solid rgba(16,185,129,0.3)',
+                borderRadius: 'var(--radius-sm)',
+                color: '#10b981', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+              }}
+            >
+              <FileUp size={14} strokeWidth={2.5} />
+              엑셀 다시 올리기
+            </motion.button>
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
               onClick={() => setOpen(true)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 6,
@@ -339,6 +357,16 @@ export default function EstimateListPage() {
         open={photoOpen}
         onClose={() => setPhotoOpen(false)}
         onConfirm={handlePhotoConfirm}
+      />
+
+      <XlsxSyncModal
+        open={syncOpen}
+        onClose={() => setSyncOpen(false)}
+        findEstimate={(id) => (data ?? []).find((e) => e.id === id)}
+        onRevision={(source, items) => {
+          openDerived(source, 'REVISION')
+          setPendingItems(items)
+        }}
       />
 
       <ExportTemplateModal

@@ -1,6 +1,7 @@
 package com.buildflow.estimate.domain.export.controller;
 
 import com.buildflow.estimate.domain.export.dto.ExportTemplateResponse;
+import com.buildflow.estimate.domain.export.dto.XlsxSyncPreviewResponse;
 import com.buildflow.estimate.domain.export.service.EstimateExportService;
 import com.buildflow.estimate.global.response.ApiResponse;
 import lombok.RequiredArgsConstructor;
@@ -49,5 +50,11 @@ public class EstimateExportController {
                         ContentDisposition.attachment().filename(file.fileName(), StandardCharsets.UTF_8).build().toString())
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(file.content());
+    }
+
+    /** 엑셀에서 고친 견적서 파일 미리보기(저장 안 함). 반영은 기존 견적 수정 API로 한다. */
+    @PostMapping(value = "/xlsx-sync/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<XlsxSyncPreviewResponse>> previewSync(@RequestParam("file") MultipartFile file) {
+        return ResponseEntity.ok(ApiResponse.success(exportService.previewSync(file)));
     }
 }
