@@ -108,7 +108,7 @@ public class EstimateExportService {
             TemplateLayout layout = detect(wb).orElseThrow(() -> new BusinessException(ErrorCode.EXPORT_TEMPLATE_STORAGE_FAILED));
             ExportData data = new ExportData(
                     estimate.getId(), estimate.getUpdatedAt(), estimate.getEstimateDate(),
-                    site == null || site.client() == null ? null : site.client().name(),
+                    site == null || site.client() == null ? null : site.client().companyName(),
                     site == null ? null : site.siteName(),
                     estimate.getItems().stream()
                             .map(i -> new ExportItem(i.getItemName(), i.getSize(), i.getUnit(), i.getQuantity(), i.getUnitPrice(), i.getNote()))

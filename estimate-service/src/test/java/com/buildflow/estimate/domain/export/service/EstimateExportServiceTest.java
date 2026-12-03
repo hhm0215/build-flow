@@ -10,6 +10,7 @@ import com.buildflow.estimate.global.exception.BusinessException;
 import com.buildflow.estimate.global.exception.ErrorCode;
 import com.buildflow.estimate.infra.feign.SiteReferenceClient;
 import com.buildflow.estimate.infra.feign.SiteSummaryResponse;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -178,5 +179,17 @@ class EstimateExportServiceTest {
                 .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.INVALID_SYNC_FILE);
         assertThatThrownBy(() -> service.previewSync(xlsx("plain".getBytes())))
                 .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.INVALID_SYNC_FILE);
+    }
+
+    @Test
+    void 현장_서비스_응답의_거래처_회사명을_수신처로_읽는다() throws Exception {
+        // site-service SiteResponse.client는 ClientResponse(companyName …) — 필드 이름이 어긋나면 수신처가 조용히 비던 회귀
+        String json = "{\"success\":true,\"data\":{\"id\":3,\"siteName\":\"합성 현장\","
+                + "\"client\":{\"id\":1,\"companyName\":\"합성 거래처\",\"representative\":\"x\"},\"status\":\"ACTIVE\"}}";
+
+        SiteSummaryResponse parsed = new ObjectMapper().readValue(json, SiteSummaryResponse.class);
+
+        assertThat(parsed.data().siteName()).isEqualTo("합성 현장");
+        assertThat(parsed.data().client().companyName()).isEqualTo("합성 거래처");
     }
 }
