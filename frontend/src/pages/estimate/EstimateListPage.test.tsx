@@ -17,9 +17,17 @@ vi.mock('antd', async (importOriginal) => {
   }
 })
 vi.mock('../../components/SiteSelect', () => ({
-  default: ({ onChange }: { onChange?: (siteId: number) => void }) => (
-    <input aria-label="현장" onChange={(event) => onChange?.(Number(event.target.value))} />
+  default: ({ value, onChange }: { value?: number; onChange?: (siteId: number) => void }) => (
+    <input aria-label="현장" value={value ?? ''} onChange={(event) => onChange?.(Number(event.target.value))} />
   ),
+}))
+const siteApi = vi.hoisted(() => ({
+  sites: [] as Array<{ id: number; siteName: string; archivedAt: string | null }>,
+  create: vi.fn(),
+}))
+vi.mock('../../api/sites.api', () => ({
+  useSites: () => ({ data: siteApi.sites }),
+  useCreateSite: () => ({ mutateAsync: siteApi.create, isPending: false }),
 }))
 vi.mock('../../components/filters/FilterDateRange', () => ({ default: () => null }))
 
@@ -37,7 +45,11 @@ vi.mock('./ExportTemplateModal', () => ({
   default: ({ open, notice }: { open: boolean; notice?: string | null }) =>
     open ? <div data-testid="template-modal">{notice ?? ''}</div> : null,
 }))
-vi.mock('./PhotoDraftModal', () => ({ default: () => null }))
+vi.mock('./PhotoDraftModal', () => ({
+  default: ({ open, onConfirm }: { open: boolean; onConfirm: (items: unknown[], title: string) => void }) =>
+    open ? <button onClick={() => onConfirm([], photoTitle.value)}>사진 결과 적용</button> : null,
+}))
+const photoTitle = vi.hoisted(() => ({ value: '' }))
 vi.mock('./EstimateConfirmModal', () => ({
   default: ({ estimate }: { estimate: Estimate }) => <div data-testid="confirm-target">{estimate.title}</div>,
 }))
@@ -66,6 +78,8 @@ const estimate = (id: number, status: Estimate['status']): Estimate => ({
 })
 
 beforeEach(() => {
+  siteApi.sites = []
+  siteApi.create.mockReset()
   estimates.download.mockReset()
   estimates.items = [estimate(1, 'DRAFT'), estimate(2, 'CONFIRMED')]
   estimates.create.mockReset()
@@ -199,5 +213,41 @@ describe('EstimateListPage', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /엑셀$/ })[0])
 
     expect(await screen.findByTestId('template-modal')).toHaveTextContent('등록된 견적서 양식이 없습니다.')
+  })
+
+  it('사진에서 읽은 제목과 같은 현장이 있으면 그 현장을 자동으로 고른다', async () => {
+    siteApi.sites = [{ id: 7, siteName: '역삼동 사무실', archivedAt: null }]
+    photoTitle.value = ' 역삼동  사무실 '
+    render(<MemoryRouter><EstimateListPage /></MemoryRouter>)
+
+    fireEvent.click(screen.getByRole('button', { name: /사진으로 견적/ }))
+    fireEvent.click(screen.getByRole('button', { name: '사진 결과 적용' }))
+
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '현장' })).toHaveValue('7'))
+    expect(screen.queryByRole('button', { name: /새 현장으로 만들기/ })).not.toBeInTheDocument()
+  })
+
+  it('같은 현장이 없으면 읽은 제목으로 수주 전 현장을 만들어 고르게 한다', async () => {
+    siteApi.sites = [{ id: 7, siteName: '역삼동 사무실', archivedAt: null }]
+    siteApi.create.mockResolvedValue({ id: 9, siteName: '판교 창고' })
+    photoTitle.value = '판교 창고'
+    render(<MemoryRouter><EstimateListPage /></MemoryRouter>)
+
+    fireEvent.click(screen.getByRole('button', { name: /사진으로 견적/ }))
+    fireEvent.click(screen.getByRole('button', { name: '사진 결과 적용' }))
+    fireEvent.click(await screen.findByRole('button', { name: /‘판교 창고’ 새 현장으로 만들기/ }))
+
+    await waitFor(() => expect(siteApi.create).toHaveBeenCalledWith({ siteName: '판교 창고', status: 'BIDDING' }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '현장' })).toHaveValue('9'))
+  })
+
+  it('제목을 못 읽은 기본 제목은 현장명으로 제안하지 않는다', async () => {
+    photoTitle.value = '사진 견적 초안'
+    render(<MemoryRouter><EstimateListPage /></MemoryRouter>)
+
+    fireEvent.click(screen.getByRole('button', { name: /사진으로 견적/ }))
+    fireEvent.click(screen.getByRole('button', { name: '사진 결과 적용' }))
+
+    expect(await screen.findByText('목록에 없는 현장은 이름을 입력해 바로 만들 수 있습니다.')).toBeInTheDocument()
   })
 })

@@ -6,6 +6,7 @@ import { Camera, RotateCcw } from 'lucide-react'
 import { motion, AnimatePresence } from 'motion/react'
 import { useCreatePhotoDraft } from '../../api/estimates.api'
 import type { ParsedItemResult, PhotoDraftItem, PhotoDraftResult } from '../../types'
+import { DEFAULT_PHOTO_DRAFT_TITLE } from '../../utils/estimate'
 
 interface PhotoDraftModalProps {
   open: boolean
@@ -82,7 +83,7 @@ export default function PhotoDraftModal({ open, onClose, onConfirm }: PhotoDraft
     const items: ParsedItemResult[] = result.items.map(({ itemName, size, unit, quantity, unitPrice, amount }) => ({
       itemName, size, unit, quantity, unitPrice, amount,
     }))
-    onConfirm(items, result.title ?? '사진 견적 초안')
+    onConfirm(items, result.title ?? DEFAULT_PHOTO_DRAFT_TITLE)
     reset()
   }
 

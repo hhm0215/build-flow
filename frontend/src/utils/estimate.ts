@@ -110,3 +110,6 @@ export function truncateUtf16(value: string, max: number): string {
 export function estimateTitleFromFileName(fileName: string): string {
   return truncateUtf16(fileName.replace(/\.(xlsx|xls)$/i, '').trim(), 200)
 }
+
+/** 사진 판독이 제목을 못 읽었을 때 쓰는 기본 제목. 현장명 후보로 쓰지 않는다. */
+export const DEFAULT_PHOTO_DRAFT_TITLE = '사진 견적 초안'
