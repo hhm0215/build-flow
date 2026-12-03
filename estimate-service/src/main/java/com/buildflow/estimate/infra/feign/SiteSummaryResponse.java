@@ -11,6 +11,6 @@ public record SiteSummaryResponse(boolean success, Site data) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Client(Long id, String name) {
+    public record Client(Long id, String companyName) {
     }
 }

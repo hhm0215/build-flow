@@ -1,7 +1,7 @@
 import { http, HttpResponse, delay } from 'msw'
 import { archivedSiteCreateError, archivedSiteLockError } from './sites.handlers'
 import { mockEstimates } from '../data/estimates.data'
-import { ApiResponse, Estimate, EstimateCreateRequest, EstimateUpdateRequest, ExportTemplateInfo, ParseResult, PhotoDraftResult } from '../../types'
+import { ApiResponse, Estimate, EstimateCreateRequest, EstimateUpdateRequest, ExportTemplateInfo, ParseResult, PhotoDraftResult, XlsxSyncPreview } from '../../types'
 import { validateEstimateAmounts } from '../../utils/estimate'
 
 let estimates = [...mockEstimates]
@@ -28,6 +28,29 @@ export const estimatesHandlers = [
     }
     exportTemplate = { fileName: file.name, sha256: 'mock', fileSize: file.size, itemCapacity: 29, uploadedAt: new Date().toISOString() }
     return HttpResponse.json<ApiResponse<ExportTemplateInfo | null>>({ success: true, data: exportTemplate, error: null })
+  }),
+
+  http.post<never, never, ApiResponse<XlsxSyncPreview | null>>('/api/v1/estimates/xlsx-sync/preview', async ({ request }) => {
+    const file = (await request.formData()).get('file')
+    const target = mockEstimates[0]
+    if (!(file instanceof File) || !file.name.toLowerCase().endsWith('.xlsx') || !target) {
+      return HttpResponse.json<ApiResponse<XlsxSyncPreview | null>>(
+        { success: false, data: null, error: '사이트에서 내려받은 견적서 엑셀(xlsx, 5MB 이하)만 다시 올릴 수 있습니다.' },
+        { status: 400 },
+      )
+    }
+    const items = target.items.map((item, i) => ({
+      excelRow: 13 + i, itemName: item.itemName, size: item.size ?? null, unit: item.unit,
+      quantity: item.quantity, unitPrice: i === 0 ? item.unitPrice + 1000 : item.unitPrice,
+      amount: item.quantity * (i === 0 ? item.unitPrice + 1000 : item.unitPrice), note: item.note ?? null,
+    }))
+    return HttpResponse.json<ApiResponse<XlsxSyncPreview | null>>({
+      success: true, error: null, data: {
+        estimateId: target.id, title: target.title, status: target.status, editable: target.status === 'DRAFT',
+        versionChanged: false, items, currentItems: target.items, currentTotal: target.totalAmount,
+        newTotal: items.reduce((sum, it) => sum + it.amount, 0), errors: [], warnings: [],
+      },
+    })
   }),
 
   http.get('/api/v1/estimates/:id/export', ({ params }) => {

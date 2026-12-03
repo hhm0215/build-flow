@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import axiosInstance from './axiosInstance'
-import { ApiResponse, Estimate, EstimateCreateRequest, EstimateUpdateRequest, ExportTemplateInfo, ParseResult, PhotoDraftResult } from '../types'
+import { ApiResponse, Estimate, EstimateCreateRequest, EstimateUpdateRequest, ExportTemplateInfo, ParseResult, PhotoDraftResult, XlsxSyncPreview } from '../types'
 import { SITES_KEY } from './sites.api'
 
 export const ESTIMATES_KEY = {
@@ -199,4 +199,16 @@ export async function downloadEstimateXlsx(id: number): Promise<void> {
     link.remove()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
+}
+
+const previewXlsxSync = async (file: File) => {
+  const formData = new FormData()
+  formData.append('file', file)
+  const res = await axiosInstance.post<ApiResponse<XlsxSyncPreview>>('/estimates/xlsx-sync/preview', formData)
+  return res.data.data
+}
+
+/** 엑셀에서 고친 견적서 파일 미리보기. 반영은 useUpdateEstimate로 한다 */
+export function usePreviewXlsxSync() {
+  return useMutation({ mutationFn: previewXlsxSync })
 }

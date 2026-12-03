@@ -32,6 +32,7 @@ vi.mock('../../api/estimates.api', () => ({
   },
 }))
 vi.mock('./UploadParseModal', () => ({ default: () => null }))
+vi.mock('./XlsxSyncModal', () => ({ default: () => null }))
 vi.mock('./ExportTemplateModal', () => ({
   default: ({ open, notice }: { open: boolean; notice?: string | null }) =>
     open ? <div data-testid="template-modal">{notice ?? ''}</div> : null,
