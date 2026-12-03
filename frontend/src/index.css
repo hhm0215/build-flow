@@ -319,10 +319,13 @@ button {
 /* 견적 품목 입력 행 */
 .bf-item-row {
   display: grid;
-  grid-template-columns: 1fr 70px 80px 120px auto;
+  grid-template-columns: minmax(0, 1fr) 110px 70px 80px 120px auto;
   gap: 8px;
   align-items: start;
 }
+
+/* 품목 비고: 품목 한 줄 아래 전체 폭 */
+.bf-item-row > .bf-item-note { grid-column: 1 / -2; }
 
 /* 목록 테이블: 좁은 화면에서는 가로 스크롤 + 처리 열 고정 */
 .bf-table-wrap {
@@ -376,6 +379,7 @@ button {
   .bf-info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 
   .bf-item-row { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+  .bf-item-row > .bf-item-size { grid-column: span 3; }
   .bf-item-row > :first-child { grid-column: 1 / -1; }
 
   /* 필터 바: 입력을 한 줄에 하나씩 */

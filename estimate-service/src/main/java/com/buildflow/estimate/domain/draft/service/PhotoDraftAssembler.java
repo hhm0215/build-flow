@@ -17,6 +17,7 @@ public final class PhotoDraftAssembler {
 
     static final int MAX_NAME = 200;
     static final int MAX_UNIT = 20;
+    static final int MAX_SIZE = 100;
     static final String DEFAULT_UNIT = "식";
     /** 저장 가능 범위(EstimateItemRequest: 수량 정수 8자리, 단가 정수 13자리). 넘으면 읽기 오류로 보고 버린다. */
     static final BigDecimal MAX_QUANTITY = new BigDecimal("99999999.99");
@@ -33,14 +34,18 @@ public final class PhotoDraftAssembler {
                 continue;
             }
             String spec = trimToNull(read.spec());
-            String itemName = truncate(spec == null ? baseName : baseName + " (" + spec + ")", MAX_NAME);
+            // 사이즈·규격은 품목명에 섞지 않고 견적 품목의 사이즈 칸으로 보낸다(회사 양식의 "사이즈" 열)
+            String itemName = truncate(baseName, MAX_NAME);
+            String size = spec == null ? null : truncate(spec, MAX_SIZE);
+            // 과거 적재분은 사이즈를 품목명 괄호로 붙인 표기가 있어 사전 조회에만 결합 이름을 쓴다
+            String combinedName = spec == null ? baseName : baseName + " (" + spec + ")";
             BigDecimal quantity = normalizeQuantity(read.quantity());
             BigDecimal photoPrice = normalizePrice(read.unitPrice());
 
             // 품목명만으로 먼저 찾고, 규격까지 붙인 이름이 과거에 그대로 있으면 그쪽을 우선한다
             Optional<PriceDictionary.Match> match = spec == null
                     ? dictionary.lookup(baseName, read.unit())
-                    : dictionary.lookup(itemName, read.unit())
+                    : dictionary.lookup(combinedName, read.unit())
                             .filter(m -> m.type() == PriceDictionary.MatchType.EXACT)
                             .or(() -> dictionary.lookup(baseName, read.unit()));
 
@@ -66,7 +71,7 @@ public final class PhotoDraftAssembler {
 
             PriceReference ref = match.map(PriceDictionary.Match::reference).orElse(null);
             result.add(new PhotoDraftItemResponse(
-                    itemName, unit, quantity, unitPrice, amount, source,
+                    itemName, size, unit, quantity, unitPrice, amount, source,
                     match.map(m -> m.type().name()).orElse(null),
                     ref == null ? null : ref.itemName(),
                     ref == null ? null : ref.latestEstimateId(),

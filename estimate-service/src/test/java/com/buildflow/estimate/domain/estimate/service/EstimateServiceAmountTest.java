@@ -65,6 +65,21 @@ class EstimateServiceAmountTest {
     }
 
     @Test
+    void 사이즈와_비고는_앞뒤_공백을_지우고_빈_값은_null로_저장한다() {
+        EstimateCreateRequest request = request("2", "1000");
+        EstimateItemRequest item = request.getItems().get(0);
+        when(item.getItemName()).thenReturn("강화유리");
+        when(item.getUnit()).thenReturn("EA");
+        when(item.getSize()).thenReturn("  1200*2400 ");
+        when(item.getNote()).thenReturn("   ");
+
+        var result = estimateService.create(request);
+
+        assertEquals("1200*2400", result.getItems().get(0).getSize());
+        assertEquals(null, result.getItems().get(0).getNote());
+    }
+
+    @Test
     void unknownSiteIsRejectedBeforeEstimateIsSaved() {
         EstimateCreateRequest request = request("1", "1000");
         when(request.getSiteId()).thenReturn(7L);

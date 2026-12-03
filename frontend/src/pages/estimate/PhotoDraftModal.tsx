@@ -79,8 +79,8 @@ export default function PhotoDraftModal({ open, onClose, onConfirm }: PhotoDraft
 
   const handleConfirm = () => {
     if (!result) return
-    const items: ParsedItemResult[] = result.items.map(({ itemName, unit, quantity, unitPrice, amount }) => ({
-      itemName, unit, quantity, unitPrice, amount,
+    const items: ParsedItemResult[] = result.items.map(({ itemName, size, unit, quantity, unitPrice, amount }) => ({
+      itemName, size, unit, quantity, unitPrice, amount,
     }))
     onConfirm(items, result.title ?? '사진 견적 초안')
     reset()
@@ -197,7 +197,10 @@ export default function PhotoDraftModal({ open, onClose, onConfirm }: PhotoDraft
                     const tip = historyTooltip(it)
                     return (
                       <tr key={i} style={{ borderBottom: i < result.items.length - 1 ? '1px solid var(--border)' : 'none' }}>
-                        <td style={{ padding: '10px 12px', color: 'var(--text-primary)' }}>{it.itemName}</td>
+                        <td style={{ padding: '10px 12px', color: 'var(--text-primary)' }}>
+                          {it.itemName}
+                          {it.size && <span style={{ color: 'var(--text-muted)', marginLeft: 6 }}>{it.size}</span>}
+                        </td>
                         <td style={{ padding: '10px 12px', color: 'var(--text-secondary)' }}>{it.unit}</td>
                         <td style={{ padding: '10px 12px', textAlign: 'right', color: 'var(--text-secondary)' }}>
                           {it.quantity.toLocaleString('ko-KR')}

@@ -239,12 +239,22 @@ public class EstimateService {
             EstimateItem item = EstimateItem.builder()
                     .estimate(estimate)
                     .itemName(req.getItemName())
+                    .size(blankToNull(req.getSize()))
                     .unit(req.getUnit())
                     .quantity(req.getQuantity())
                     .unitPrice(req.getUnitPrice())
                     .amount(amount)
+                    .note(blankToNull(req.getNote()))
                     .build();
             estimate.addItem(item);
         });
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.strip();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

@@ -192,11 +192,11 @@ export const estimatesHandlers = [
         referenceDate: '2026-05-20', historyMinUnitPrice: 150000, historyMaxUnitPrice: 160000, historyCount: 4,
       },
       {
-        ...base, itemName: '실리콘 코킹 (투명)', unit: 'm', quantity: 40, unitPrice: 3500, amount: 140000,
+        ...base, itemName: '실리콘 코킹', size: '투명', unit: 'm', quantity: 40, unitPrice: 3500, amount: 140000,
         priceSource: 'HISTORY', matchType: 'SIMILAR', referenceItemName: '실리콘코킹', referenceEstimateId: 2,
         referenceDate: '2026-03-02', historyMinUnitPrice: 3000, historyMaxUnitPrice: 3500, historyCount: 2,
       },
-      { ...base, itemName: '경량 칸막이 (65형)', unit: '㎡', quantity: 24.5, unitPrice: 45000, amount: 1102500, priceSource: 'PHOTO' },
+      { ...base, itemName: '경량 칸막이', size: '65형', unit: '㎡', quantity: 24.5, unitPrice: 45000, amount: 1102500, priceSource: 'PHOTO' },
       { ...base, itemName: '방수 시트', unit: '식', quantity: 1, unitPrice: 0, amount: 0, priceSource: 'NONE' },
     ]
 

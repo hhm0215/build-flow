@@ -61,6 +61,8 @@ class EstimateRequestLengthTest {
     void 견적_항목명과_단위는_컬럼_한도로_제한되고_목록_안에서도_검증된다() throws Exception {
         assertLimit(EstimateItemRequest.class, item(), "itemName", 200, "항목명은 200자 이하여야 합니다.");
         assertLimit(EstimateItemRequest.class, item(), "unit", 20, "단위는 20자 이하여야 합니다.");
+        assertLimit(EstimateItemRequest.class, item(), "size", 100, "사이즈는 100자 이하여야 합니다.");
+        assertLimit(EstimateItemRequest.class, item(), "note", 200, "비고는 200자 이하여야 합니다.");
         Map<String, Object> longUnit = item();
         longUnit.put("unit", "가".repeat(21));
         assertThat(messages(EstimateCreateRequest.class, estimate(), "items", java.util.List.of(longUnit)))

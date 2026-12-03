@@ -34,13 +34,20 @@ afterEach(() => {
 })
 
 describe('EstimateEditModal', () => {
+  it('사이즈·비고는 앞뒤 공백을 지우고 그대로 보낸다', () => {
+    expect(toEstimateUpdateRequest({
+      title: '견적', estimateDate: dayjs('2026-10-01'),
+      items: [{ itemName: '강화유리', size: ' 1200*2400 ', unit: 'EA', quantity: 1, unitPrice: 1000, note: ' 현장 실측 ' }],
+    }).items[0]).toEqual({ itemName: '강화유리', size: '1200*2400', unit: 'EA', quantity: 1, unitPrice: 1000, note: '현장 실측' })
+  })
+
   it('현장 ID와 계산 금액을 제외한 PUT 계약으로 변환한다', () => {
     expect(toEstimateUpdateRequest({
       title: ' 수정 초안 ', estimateDate: dayjs('2026-10-01'), memo: '  ',
       items: [{ itemName: ' 자재 ', unit: ' EA ', quantity: 2, unitPrice: 1000 }],
     })).toEqual({
       title: '수정 초안', estimateDate: '2026-10-01', memo: undefined,
-      items: [{ itemName: '자재', unit: 'EA', quantity: 2, unitPrice: 1000 }],
+      items: [{ itemName: '자재', size: null, unit: 'EA', quantity: 2, unitPrice: 1000, note: null }],
     })
   })
 
@@ -60,7 +67,7 @@ describe('EstimateEditModal', () => {
       title: '수정 초안',
       estimateDate: '2026-09-19',
       memo: '기존 메모',
-      items: [{ itemName: '자재', unit: 'EA', quantity: 2, unitPrice: 1000 }],
+      items: [{ itemName: '자재', size: null, unit: 'EA', quantity: 2, unitPrice: 1000, note: null }],
     }))
     expect(mutateAsync).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: '취소' }))

@@ -103,10 +103,14 @@ export type EstimateKind = 'ORIGINAL' | 'REVISION' | 'ADDITIONAL'
 export interface EstimateItem {
   id: number
   itemName: string
+  /** 회사 견적서 양식의 "사이즈" 칸(예: 1200*2400). 없으면 null */
+  size?: string | null
   unit: string
   quantity: number
   unitPrice: number
   amount: number
+  /** 회사 견적서 양식의 "비고" 칸. 없으면 null */
+  note?: string | null
 }
 
 export interface Estimate {
@@ -141,13 +145,15 @@ export interface EstimateCreateRequest {
 export interface EstimateUpdateRequest {
   title: string
   estimateDate: string
-  items: Pick<EstimateItem, 'itemName' | 'unit' | 'quantity' | 'unitPrice'>[]
+  items: Pick<EstimateItem, 'itemName' | 'size' | 'unit' | 'quantity' | 'unitPrice' | 'note'>[]
   memo?: string
 }
 
 // ── 공내역서 파싱 (Ollama) ─────────────────
 export interface ParsedItemResult {
   itemName: string
+  /** 사진 초안은 사이즈·규격을 품목명과 따로 준다. 공내역서 파싱은 없음 */
+  size?: string | null
   unit: string
   quantity: number
   unitPrice: number
