@@ -9,9 +9,11 @@ import { validateEstimateAmounts } from '../../utils/estimate'
 
 interface ItemValues {
   itemName: string
+  size?: string | null
   unit: string
   quantity: number
   unitPrice: number
+  note?: string | null
 }
 
 interface FormValues {
@@ -28,9 +30,11 @@ export function toEstimateUpdateRequest(values: FormValues): EstimateUpdateReque
     memo: values.memo?.trim() || undefined,
     items: values.items.map((item) => ({
       itemName: item.itemName.trim(),
+      size: item.size?.trim() || null,
       unit: item.unit.trim(),
       quantity: item.quantity,
       unitPrice: item.unitPrice,
+      note: item.note?.trim() || null,
     })),
   }
 }
@@ -86,7 +90,7 @@ export default function EstimateEditModal({ estimate, onClose }: Props) {
       maskClosable={!updateEstimate.isPending}
       keyboard={!updateEstimate.isPending}
       destroyOnHidden
-      width={720}
+      width={820}
     >
       <Form
         form={form}
@@ -98,9 +102,11 @@ export default function EstimateEditModal({ estimate, onClose }: Props) {
           memo: estimate.memo,
           items: estimate.items.map((item) => ({
             itemName: item.itemName,
+            size: item.size ?? undefined,
             unit: item.unit,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
+            note: item.note ?? undefined,
           })),
         }}
       >
@@ -123,6 +129,9 @@ export default function EstimateEditModal({ estimate, onClose }: Props) {
                   <Form.Item {...restField} name={[name, 'itemName']} rules={[{ required: true, whitespace: true, message: '품목명' }]}>
                     <Input placeholder="품목명" maxLength={200} />
                   </Form.Item>
+                  <Form.Item {...restField} name={[name, 'size']} className="bf-item-size" rules={[{ max: 100, message: '사이즈는 100자 이하여야 합니다' }]}>
+                    <Input placeholder="사이즈" maxLength={100} />
+                  </Form.Item>
                   <Form.Item {...restField} name={[name, 'unit']} rules={[{ required: true, whitespace: true, message: '단위' }]}>
                     <Input placeholder="단위" maxLength={20} />
                   </Form.Item>
@@ -133,6 +142,9 @@ export default function EstimateEditModal({ estimate, onClose }: Props) {
                     <InputNumber style={{ width: '100%' }} min={0} precision={2} placeholder="단가" />
                   </Form.Item>
                   <Button type="text" danger aria-label="항목 삭제" icon={<Trash2 size={14} />} onClick={() => remove(name)} />
+                  <Form.Item {...restField} name={[name, 'note']} className="bf-item-note" rules={[{ max: 200, message: '비고는 200자 이하여야 합니다' }]}>
+                    <Input placeholder="비고 (선택)" maxLength={200} />
+                  </Form.Item>
                 </div>
               ))}
               <Button type="dashed" block icon={<Plus size={14} />} onClick={() => add({ unit: 'EA' })}>항목 추가</Button>

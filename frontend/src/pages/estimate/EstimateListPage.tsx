@@ -52,7 +52,7 @@ function derivedInitialValues({ kind, source }: DerivedDraft) {
     siteId: source.siteId,
     title: truncateUtf16(source.title, 200 - suffix.length) + suffix,
     items: kind === 'REVISION'
-      ? source.items.map(({ itemName, unit, quantity, unitPrice }) => ({ itemName, unit, quantity, unitPrice }))
+      ? source.items.map(({ itemName, size, unit, quantity, unitPrice, note }) => ({ itemName, size, unit, quantity, unitPrice, note }))
       : [],
   }
 }
@@ -196,12 +196,14 @@ export default function EstimateListPage() {
         return
       }
       const items = (values.items ?? []).map(
-        (item: { itemName: string; unit: string; quantity: number; unitPrice: number }) => ({
+        (item: { itemName: string; size?: string | null; unit: string; quantity: number; unitPrice: number; note?: string | null }) => ({
           itemName: item.itemName,
+          size: item.size?.trim() || null,
           unit: item.unit || 'EA',
           quantity: item.quantity,
           unitPrice: item.unitPrice,
           amount: (item.quantity ?? 0) * (item.unitPrice ?? 0),
+          note: item.note?.trim() || null,
         }),
       )
 
@@ -402,6 +404,15 @@ export default function EstimateListPage() {
                     </Form.Item>
                     <Form.Item
                       {...restField}
+                      name={[name, 'size']}
+                      className="bf-item-size"
+                      rules={[{ max: 100, message: '사이즈는 100자 이하여야 합니다' }]}
+                      style={{ marginBottom: 8 }}
+                    >
+                      <Input placeholder="사이즈" maxLength={100} />
+                    </Form.Item>
+                    <Form.Item
+                      {...restField}
                       name={[name, 'unit']}
                       rules={[{ required: true, whitespace: true, message: '단위' }, { max: 20, message: '단위는 20자 이하여야 합니다' }]}
                       style={{ marginBottom: 8 }}
@@ -443,6 +454,15 @@ export default function EstimateListPage() {
                       style={{ marginTop: 4 }}
                       icon={<Trash2 size={14} />}
                     />
+                    <Form.Item
+                      {...restField}
+                      name={[name, 'note']}
+                      className="bf-item-note"
+                      rules={[{ max: 200, message: '비고는 200자 이하여야 합니다' }]}
+                      style={{ marginBottom: 8 }}
+                    >
+                      <Input placeholder="비고 (선택)" maxLength={200} />
+                    </Form.Item>
                   </div>
                 ))}
 

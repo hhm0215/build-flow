@@ -37,9 +37,9 @@ class EstimateFlywayIntegrationTest {
     @Test
     void freshMysqlRunsV1AndHibernateValidatesWithoutCreatingBusinessData() {
         assertNotNull(flyway.info().current());
-        assertEquals("3", flyway.info().current().getVersion().toString());
-        assertEquals(3, jdbc.queryForObject(
-                "SELECT COUNT(*) FROM flyway_schema_history WHERE version IN ('1', '2', '3') AND success = 1",
+        assertEquals("4", flyway.info().current().getVersion().toString());
+        assertEquals(4, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM flyway_schema_history WHERE version IN ('1', '2', '3', '4') AND success = 1",
                 Integer.class));
         for (String table : new String[] {"estimates", "estimate_items", "outbox_events", "estimate_photo_drafts"}) {
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class));
@@ -57,6 +57,8 @@ class EstimateFlywayIntegrationTest {
                 (resultSet, row) -> resultSet.getString(2));
         assertNotNull(itemsDdl);
         assertTrue(itemsDdl.contains("FOREIGN KEY (`estimate_id`) REFERENCES `estimates` (`id`)"));
+        assertTrue(itemsDdl.contains("`size` varchar(100)"));
+        assertTrue(itemsDdl.contains("`note` varchar(200)"));
 
         String outboxDdl = jdbc.queryForObject("SHOW CREATE TABLE outbox_events",
                 (resultSet, row) -> resultSet.getString(2));
