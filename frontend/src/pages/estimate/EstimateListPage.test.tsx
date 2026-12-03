@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Estimate } from '../../types'
 import EstimateListPage from './EstimateListPage'
 
-const estimates = vi.hoisted(() => ({ items: [] as Estimate[], create: vi.fn() }))
+const estimates = vi.hoisted(() => ({ items: [] as Estimate[], create: vi.fn(), download: vi.fn() }))
 
 vi.mock('antd', async (importOriginal) => {
   const actual = await importOriginal<typeof import('antd')>()
@@ -26,8 +26,16 @@ vi.mock('../../components/filters/FilterDateRange', () => ({ default: () => null
 vi.mock('../../api/estimates.api', () => ({
   useEstimates: () => ({ data: estimates.items, isLoading: false, isError: false }),
   useCreateEstimate: () => ({ mutateAsync: estimates.create, isPending: false }),
+  downloadEstimateXlsx: estimates.download,
+  EstimateExportError: class extends Error {
+    constructor(message: string, readonly status?: number) { super(message) }
+  },
 }))
 vi.mock('./UploadParseModal', () => ({ default: () => null }))
+vi.mock('./ExportTemplateModal', () => ({
+  default: ({ open, notice }: { open: boolean; notice?: string | null }) =>
+    open ? <div data-testid="template-modal">{notice ?? ''}</div> : null,
+}))
 vi.mock('./PhotoDraftModal', () => ({ default: () => null }))
 vi.mock('./EstimateConfirmModal', () => ({
   default: ({ estimate }: { estimate: Estimate }) => <div data-testid="confirm-target">{estimate.title}</div>,
@@ -57,6 +65,7 @@ const estimate = (id: number, status: Estimate['status']): Estimate => ({
 })
 
 beforeEach(() => {
+  estimates.download.mockReset()
   estimates.items = [estimate(1, 'DRAFT'), estimate(2, 'CONFIRMED')]
   estimates.create.mockReset()
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -168,5 +177,26 @@ describe('EstimateListPage', () => {
     expect(screen.getByTestId('edit-target')).toHaveTextContent('DRAFT 견적 1')
     fireEvent.click(screen.getByRole('button', { name: '삭제' }))
     expect(screen.getByTestId('delete-target')).toHaveTextContent('DRAFT 견적 1')
+  })
+
+  it('모든 견적에 엑셀 내려받기 버튼을 두고 해당 견적을 내려받는다', async () => {
+    estimates.download.mockResolvedValue(undefined)
+    render(<MemoryRouter><EstimateListPage /></MemoryRouter>)
+
+    const buttons = screen.getAllByRole('button', { name: /엑셀$/ })
+    expect(buttons).toHaveLength(2)
+    fireEvent.click(buttons[1])
+
+    await waitFor(() => expect(estimates.download).toHaveBeenCalledWith(2))
+  })
+
+  it('양식이 없어 거절되면 양식 등록 창을 안내와 함께 연다', async () => {
+    const { EstimateExportError } = await import('../../api/estimates.api')
+    estimates.download.mockRejectedValue(new EstimateExportError('등록된 견적서 양식이 없습니다.', 409))
+    render(<MemoryRouter><EstimateListPage /></MemoryRouter>)
+
+    fireEvent.click(screen.getAllByRole('button', { name: /엑셀$/ })[0])
+
+    expect(await screen.findByTestId('template-modal')).toHaveTextContent('등록된 견적서 양식이 없습니다.')
   })
 })

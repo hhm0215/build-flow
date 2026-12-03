@@ -1,12 +1,13 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import axiosInstance from './axiosInstance'
-import { ApiResponse, Estimate, EstimateCreateRequest, EstimateUpdateRequest, ParseResult, PhotoDraftResult } from '../types'
+import { ApiResponse, Estimate, EstimateCreateRequest, EstimateUpdateRequest, ExportTemplateInfo, ParseResult, PhotoDraftResult } from '../types'
 import { SITES_KEY } from './sites.api'
 
 export const ESTIMATES_KEY = {
   all: ['estimates'] as const,
   list: (params?: Record<string, string>) => ['estimates', 'list', params] as const,
   detail: (id: number) => ['estimates', 'detail', id] as const,
+  exportTemplate: ['estimates', 'export-template'] as const,
 }
 
 const fetchEstimates = async (params?: Record<string, string>) => {
@@ -118,4 +119,84 @@ export function useCreatePhotoDraft() {
   return useMutation({
     mutationFn: createPhotoDraft,
   })
+}
+
+const fetchExportTemplate = async () => {
+  const res = await axiosInstance.get<ApiResponse<ExportTemplateInfo | null>>('/estimates/export-template')
+  return res.data.data
+}
+
+const uploadExportTemplate = async (file: File) => {
+  const formData = new FormData()
+  formData.append('file', file)
+  const res = await axiosInstance.post<ApiResponse<ExportTemplateInfo>>('/estimates/export-template', formData)
+  return res.data.data
+}
+
+export function useExportTemplate() {
+  return useQuery({
+    queryKey: ESTIMATES_KEY.exportTemplate,
+    queryFn: fetchExportTemplate,
+  })
+}
+
+export function useUploadExportTemplate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: uploadExportTemplate,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ESTIMATES_KEY.exportTemplate }),
+  })
+}
+
+/** Content-Disposition의 filename*(UTF-8) 또는 filename 값. 없으면 null */
+export function fileNameFromDisposition(header?: string | null): string | null {
+  if (!header) return null
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(header)
+  if (star) {
+    try {
+      return decodeURIComponent(star[1].trim())
+    } catch {
+      return null
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(header)
+  return plain ? plain[1].trim() : null
+}
+
+export class EstimateExportError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message)
+  }
+}
+
+/** 견적을 등록된 회사 양식 엑셀로 내려받는다. 실패하면 서버 안내 문구를 담은 EstimateExportError */
+export async function downloadEstimateXlsx(id: number): Promise<void> {
+  let response
+  try {
+    response = await axiosInstance.get<Blob>(`/estimates/${id}/export`, { responseType: 'blob', timeout: 60_000 })
+  } catch (cause: unknown) {
+    const res = (cause as { response?: { status?: number; data?: unknown } })?.response
+    let message = '엑셀을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.'
+    if (res?.data instanceof Blob) {
+      try {
+        const body = JSON.parse(await res.data.text()) as { error?: string }
+        if (body.error) message = body.error
+      } catch {
+        // 본문이 JSON이 아니면 기본 문구
+      }
+    }
+    throw new EstimateExportError(message, res?.status)
+  }
+  const name = fileNameFromDisposition(response.headers?.['content-disposition']) ?? `견적서_${id}.xlsx`
+  const url = URL.createObjectURL(response.data)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  document.body.appendChild(link)
+  try {
+    link.click()
+  } finally {
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
 }

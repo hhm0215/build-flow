@@ -1,0 +1,139 @@
+package com.buildflow.estimate.domain.export.service;
+
+import com.buildflow.estimate.domain.estimate.dto.EstimateItemResponse;
+import com.buildflow.estimate.domain.estimate.dto.EstimateResponse;
+import com.buildflow.estimate.domain.estimate.service.EstimateService;
+import com.buildflow.estimate.domain.export.dto.ExportTemplateResponse;
+import com.buildflow.estimate.domain.export.entity.EstimateExportTemplate;
+import com.buildflow.estimate.domain.export.repository.EstimateExportTemplateRepository;
+import com.buildflow.estimate.global.exception.BusinessException;
+import com.buildflow.estimate.global.exception.ErrorCode;
+import com.buildflow.estimate.infra.feign.SiteReferenceClient;
+import com.buildflow.estimate.infra.feign.SiteSummaryResponse;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.mock.web.MockMultipartFile;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class EstimateExportServiceTest {
+
+    @TempDir
+    Path tempDir;
+
+    private EstimateExportTemplateRepository repository;
+    private EstimateService estimateService;
+    private SiteReferenceClient siteClient;
+    private EstimateExportService service;
+    private final AtomicReference<EstimateExportTemplate> latest = new AtomicReference<>();
+
+    @BeforeEach
+    void setUp() {
+        repository = mock(EstimateExportTemplateRepository.class);
+        estimateService = mock(EstimateService.class);
+        siteClient = mock(SiteReferenceClient.class);
+        when(repository.save(any(EstimateExportTemplate.class))).thenAnswer(inv -> {
+            latest.set(inv.getArgument(0));
+            return inv.getArgument(0);
+        });
+        when(repository.findTopByOrderByIdDesc()).thenAnswer(inv -> Optional.ofNullable(latest.get()));
+        service = new EstimateExportService(repository, estimateService, siteClient, tempDir.toString());
+    }
+
+    private static MockMultipartFile xlsx(byte[] data) {
+        return new MockMultipartFile("file", "../회사 양식.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data);
+    }
+
+    private static EstimateResponse estimate() {
+        return EstimateResponse.builder()
+                .id(5L).siteId(3L).title("1차 견적").estimateDate(LocalDate.parse("2026-12-03"))
+                .updatedAt(LocalDateTime.parse("2026-12-03T09:00:00"))
+                .items(List.of(EstimateItemResponse.builder()
+                        .itemName("강화유리").size("1200*2400").unit("EA")
+                        .quantity(new BigDecimal("2.00")).unitPrice(new BigDecimal("150000.00"))
+                        .amount(new BigDecimal("300000.00")).note("실측 후 확정").build()))
+                .build();
+    }
+
+    @Test
+    void 양식을_원본_그대로_보관하고_품목_칸_수를_알려준다() throws IOException {
+        byte[] data = SyntheticTemplate.bytes();
+
+        ExportTemplateResponse res = service.registerTemplate(xlsx(data));
+
+        assertThat(res.itemCapacity()).isEqualTo(29);
+        assertThat(res.fileName()).isEqualTo("회사 양식.xlsx");
+        assertThat(Files.readAllBytes(tempDir.resolve(res.sha256() + ".xlsx"))).isEqualTo(data);
+    }
+
+    @Test
+    void 엑셀이_아니거나_머리글이_없으면_양식으로_받지_않는다() throws IOException {
+        assertThatThrownBy(() -> service.registerTemplate(xlsx("not a workbook".getBytes())))
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.INVALID_EXPORT_TEMPLATE);
+
+        try (XSSFWorkbook wb = new XSSFWorkbook(); var out = new java.io.ByteArrayOutputStream()) {
+            wb.createSheet("x").createRow(0).createCell(0).setCellValue("표 아님");
+            wb.write(out);
+            assertThatThrownBy(() -> service.registerTemplate(xlsx(out.toByteArray())))
+                    .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.INVALID_EXPORT_TEMPLATE);
+        }
+        assertThat(latest.get()).isNull();
+    }
+
+    @Test
+    void 양식이_없으면_내려받기를_거절한다() {
+        assertThatThrownBy(() -> service.export(5L))
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.EXPORT_TEMPLATE_NOT_REGISTERED);
+    }
+
+    @Test
+    void 견적과_현장_정보로_양식을_채운다() throws IOException {
+        service.registerTemplate(xlsx(SyntheticTemplate.bytes()));
+        when(estimateService.findById(5L)).thenReturn(estimate());
+        when(siteClient.findSummaryById(3L)).thenReturn(new SiteSummaryResponse(true,
+                new SiteSummaryResponse.Site(3L, "합성 현장", new SiteSummaryResponse.Client(1L, "합성 거래처"))));
+
+        EstimateExportService.ExportFile file = service.export(5L);
+
+        assertThat(file.fileName()).isEqualTo("견적서_합성 현장_1차 견적.xlsx");
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(file.content()))) {
+            var s = wb.getSheetAt(0);
+            assertThat(s.getRow(4).getCell(2).getStringCellValue()).isEqualTo("합성 거래처");
+            assertThat(s.getRow(12).getCell(2).getStringCellValue()).isEqualTo("강화유리");
+            assertThat(s.getRow(12).getCell(15).getStringCellValue()).isEqualTo("실측 후 확정");
+            assertThat(s.getRow(10).getCell(6).getNumericCellValue()).isEqualTo(300000.0);
+        }
+    }
+
+    @Test
+    void 현장_서비스가_안_돼도_머리_칸만_비우고_내려받는다() throws IOException {
+        service.registerTemplate(xlsx(SyntheticTemplate.bytes()));
+        when(estimateService.findById(5L)).thenReturn(estimate());
+        when(siteClient.findSummaryById(3L)).thenThrow(new RuntimeException("연결 거부"));
+
+        EstimateExportService.ExportFile file = service.export(5L);
+
+        assertThat(file.fileName()).isEqualTo("견적서_1차 견적.xlsx");
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(file.content()))) {
+            assertThat(wb.getSheetAt(0).getRow(12).getCell(2).getStringCellValue()).isEqualTo("강화유리");
+        }
+    }
+}

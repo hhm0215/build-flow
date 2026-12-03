@@ -182,6 +182,15 @@ export interface PhotoDraftItem extends ParsedItemResult {
   historyCount: number | null
 }
 
+/** 등록된 회사 견적서 양식(가장 최근 등록본). itemCapacity를 넘는 품목은 행을 늘려 채운다 */
+export interface ExportTemplateInfo {
+  fileName: string | null
+  sha256: string
+  fileSize: number
+  itemCapacity: number
+  uploadedAt: string | null
+}
+
 export interface PhotoDraftResult {
   draftId: number
   fileName: string | null
