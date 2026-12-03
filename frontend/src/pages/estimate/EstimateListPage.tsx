@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
-import { Camera, FileText, GitBranch, History, Pencil, Plus, Trash2, Sparkles } from 'lucide-react'
-import { Alert, Modal, Form, Input, InputNumber, DatePicker, Button } from 'antd'
+import { Camera, Download, FileSpreadsheet, FileText, GitBranch, History, Pencil, Plus, Trash2, Sparkles } from 'lucide-react'
+import { Alert, Modal, Form, Input, InputNumber, DatePicker, Button, message } from 'antd'
 import SiteSelect from '../../components/SiteSelect'
 import dayjs from 'dayjs'
 import PageHeader from '../../components/PageHeader'
@@ -14,9 +14,10 @@ import FilterDateRange from '../../components/filters/FilterDateRange'
 import FilterAmountRange from '../../components/filters/FilterAmountRange'
 import { FilterSchema } from '../../hooks/useFilterParams'
 import { useListFilters } from '../../hooks/useListFilters'
-import { useEstimates, useCreateEstimate } from '../../api/estimates.api'
+import { useEstimates, useCreateEstimate, downloadEstimateXlsx, EstimateExportError } from '../../api/estimates.api'
 import UploadParseModal from './UploadParseModal'
 import PhotoDraftModal from './PhotoDraftModal'
+import ExportTemplateModal from './ExportTemplateModal'
 import EstimateConfirmModal from './EstimateConfirmModal'
 import EstimateEditModal from './EstimateEditModal'
 import EstimateDeleteModal from './EstimateDeleteModal'
@@ -119,6 +120,27 @@ export default function EstimateListPage() {
   const [open, setOpen] = useState(presetSiteId != null)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [photoOpen, setPhotoOpen] = useState(false)
+  const [templateOpen, setTemplateOpen] = useState(false)
+  const [templateNotice, setTemplateNotice] = useState<string | null>(null)
+  const [exportingId, setExportingId] = useState<number | null>(null)
+
+  const exportXlsx = async (id: number) => {
+    if (exportingId !== null) return
+    setExportingId(id)
+    try {
+      await downloadEstimateXlsx(id)
+    } catch (cause: unknown) {
+      const err = cause instanceof EstimateExportError ? cause : null
+      if (err?.status === 409) {
+        setTemplateNotice(err.message)
+        setTemplateOpen(true)
+      } else {
+        message.error(err?.message ?? '엑셀을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.')
+      }
+    } finally {
+      setExportingId(null)
+    }
+  }
   const [confirmTarget, setConfirmTarget] = useState<Estimate | null>(null)
   const [editTarget, setEditTarget] = useState<Estimate | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Estimate | null>(null)
@@ -274,6 +296,22 @@ export default function EstimateListPage() {
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
+              onClick={() => { setTemplateNotice(null); setTemplateOpen(true) }}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                padding: '8px 14px',
+                background: 'rgba(16,185,129,0.08)',
+                border: '1px solid rgba(16,185,129,0.3)',
+                borderRadius: 'var(--radius-sm)',
+                color: '#10b981', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+              }}
+            >
+              <FileSpreadsheet size={14} strokeWidth={2.5} />
+              견적서 양식
+            </motion.button>
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
               onClick={() => setOpen(true)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 6,
@@ -301,6 +339,12 @@ export default function EstimateListPage() {
         open={photoOpen}
         onClose={() => setPhotoOpen(false)}
         onConfirm={handlePhotoConfirm}
+      />
+
+      <ExportTemplateModal
+        open={templateOpen}
+        notice={templateNotice}
+        onClose={() => setTemplateOpen(false)}
       />
 
       {confirmTarget && (
@@ -631,6 +675,15 @@ export default function EstimateListPage() {
                           <Button size="small" icon={<Plus size={12} />} onClick={() => openDerived(est, 'ADDITIONAL')}>추가공사</Button>
                         </>
                       )}
+                      <Button
+                        size="small"
+                        icon={<Download size={12} />}
+                        loading={exportingId === est.id}
+                        disabled={exportingId !== null && exportingId !== est.id}
+                        onClick={() => void exportXlsx(est.id)}
+                      >
+                        엑셀
+                      </Button>
                       {relatedIds.has(est.id) && (
                         <Button size="small" icon={<History size={12} />} onClick={() => setHistoryTarget(est)}>이력</Button>
                       )}

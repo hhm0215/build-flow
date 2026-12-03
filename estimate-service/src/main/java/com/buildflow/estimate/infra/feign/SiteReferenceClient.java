@@ -9,4 +9,7 @@ public interface SiteReferenceClient {
 
     @GetMapping("/api/v1/sites/{id}")
     SiteReferenceResponse findById(@PathVariable("id") Long id);
+
+    @GetMapping("/api/v1/sites/{id}")
+    SiteSummaryResponse findSummaryById(@PathVariable("id") Long id);
 }

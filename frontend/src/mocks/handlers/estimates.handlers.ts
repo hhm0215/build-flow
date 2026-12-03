@@ -1,7 +1,7 @@
 import { http, HttpResponse, delay } from 'msw'
 import { archivedSiteCreateError, archivedSiteLockError } from './sites.handlers'
 import { mockEstimates } from '../data/estimates.data'
-import { ApiResponse, Estimate, EstimateCreateRequest, EstimateUpdateRequest, ParseResult, PhotoDraftResult } from '../../types'
+import { ApiResponse, Estimate, EstimateCreateRequest, EstimateUpdateRequest, ExportTemplateInfo, ParseResult, PhotoDraftResult } from '../../types'
 import { validateEstimateAmounts } from '../../utils/estimate'
 
 let estimates = [...mockEstimates]
@@ -11,7 +11,40 @@ const RELATION_ERROR = '수정본·추가공사는 같은 현장의 확정(또�
 const conflict = (error: string) =>
   HttpResponse.json<ApiResponse<null>>({ success: false, data: null, error }, { status: 409 })
 
+let exportTemplate: ExportTemplateInfo | null = null
+
 export const estimatesHandlers = [
+  // 견적서 엑셀 양식 — /:id 경로보다 먼저 둔다
+  http.get('/api/v1/estimates/export-template', () =>
+    HttpResponse.json<ApiResponse<ExportTemplateInfo | null>>({ success: true, data: exportTemplate, error: null })),
+
+  http.post<never, never, ApiResponse<ExportTemplateInfo | null>>('/api/v1/estimates/export-template', async ({ request }) => {
+    const file = (await request.formData()).get('file')
+    if (!(file instanceof File) || !file.name.toLowerCase().endsWith('.xlsx')) {
+      return HttpResponse.json<ApiResponse<ExportTemplateInfo | null>>(
+        { success: false, data: null, error: '견적서 양식을 찾지 못했습니다. 품명·수량·단가·금액 머리글과 합계 칸이 있는 xlsx(5MB 이하)를 올려 주세요.' },
+        { status: 400 },
+      )
+    }
+    exportTemplate = { fileName: file.name, sha256: 'mock', fileSize: file.size, itemCapacity: 29, uploadedAt: new Date().toISOString() }
+    return HttpResponse.json<ApiResponse<ExportTemplateInfo | null>>({ success: true, data: exportTemplate, error: null })
+  }),
+
+  http.get('/api/v1/estimates/:id/export', ({ params }) => {
+    if (!exportTemplate) {
+      return HttpResponse.json<ApiResponse<null>>(
+        { success: false, data: null, error: '등록된 견적서 양식이 없습니다. 먼저 회사 견적서 양식을 올려 주세요.' },
+        { status: 409 },
+      )
+    }
+    return new HttpResponse(new Blob(['mock xlsx']), {
+      headers: {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`견적서_${params.id}.xlsx`)}`,
+      },
+    })
+  }),
+
   http.get('/api/v1/estimates', ({ request }) => {
     const url = new URL(request.url)
     const siteId = url.searchParams.get('siteId')

@@ -92,6 +92,9 @@ estimate:
   photo:
     # 사진 원본 보관소(내용 SHA-256 이름, 덮어쓰기 없음). Docker는 볼륨 경로로 override
     storage-dir: ${ESTIMATE_PHOTO_DIR:./data/estimate-photos}
+  export:
+    # 회사 견적서 엑셀 양식 원본 보관소. 사진 볼륨 안 하위 폴더라 배포 전 백업에 함께 들어간다
+    template-dir: ${ESTIMATE_TEMPLATE_DIR:${estimate.photo.storage-dir}/templates}
 
 management:
   endpoints:
