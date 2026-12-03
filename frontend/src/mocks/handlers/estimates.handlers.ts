@@ -1,7 +1,7 @@
 import { http, HttpResponse, delay } from 'msw'
 import { archivedSiteCreateError, archivedSiteLockError } from './sites.handlers'
 import { mockEstimates } from '../data/estimates.data'
-import { ApiResponse, Estimate, EstimateCreateRequest, EstimateUpdateRequest, ParseResult, PhotoDraftResult } from '../../types'
+import { ApiResponse, Estimate, EstimateCreateRequest, EstimateUpdateRequest, ExportTemplateInfo, ParseResult, PhotoDraftResult, XlsxSyncPreview } from '../../types'
 import { validateEstimateAmounts } from '../../utils/estimate'
 
 let estimates = [...mockEstimates]
@@ -11,7 +11,63 @@ const RELATION_ERROR = '수정본·추가공사는 같은 현장의 확정(또�
 const conflict = (error: string) =>
   HttpResponse.json<ApiResponse<null>>({ success: false, data: null, error }, { status: 409 })
 
+let exportTemplate: ExportTemplateInfo | null = null
+
 export const estimatesHandlers = [
+  // 견적서 엑셀 양식 — /:id 경로보다 먼저 둔다
+  http.get('/api/v1/estimates/export-template', () =>
+    HttpResponse.json<ApiResponse<ExportTemplateInfo | null>>({ success: true, data: exportTemplate, error: null })),
+
+  http.post<never, never, ApiResponse<ExportTemplateInfo | null>>('/api/v1/estimates/export-template', async ({ request }) => {
+    const file = (await request.formData()).get('file')
+    if (!(file instanceof File) || !file.name.toLowerCase().endsWith('.xlsx')) {
+      return HttpResponse.json<ApiResponse<ExportTemplateInfo | null>>(
+        { success: false, data: null, error: '견적서 양식을 찾지 못했습니다. 품명·수량·단가·금액 머리글과 합계 칸이 있는 xlsx(5MB 이하)를 올려 주세요.' },
+        { status: 400 },
+      )
+    }
+    exportTemplate = { fileName: file.name, sha256: 'mock', fileSize: file.size, itemCapacity: 29, uploadedAt: new Date().toISOString() }
+    return HttpResponse.json<ApiResponse<ExportTemplateInfo | null>>({ success: true, data: exportTemplate, error: null })
+  }),
+
+  http.post<never, never, ApiResponse<XlsxSyncPreview | null>>('/api/v1/estimates/xlsx-sync/preview', async ({ request }) => {
+    const file = (await request.formData()).get('file')
+    const target = mockEstimates[0]
+    if (!(file instanceof File) || !file.name.toLowerCase().endsWith('.xlsx') || !target) {
+      return HttpResponse.json<ApiResponse<XlsxSyncPreview | null>>(
+        { success: false, data: null, error: '사이트에서 내려받은 견적서 엑셀(xlsx, 5MB 이하)만 다시 올릴 수 있습니다.' },
+        { status: 400 },
+      )
+    }
+    const items = target.items.map((item, i) => ({
+      excelRow: 13 + i, itemName: item.itemName, size: item.size ?? null, unit: item.unit,
+      quantity: item.quantity, unitPrice: i === 0 ? item.unitPrice + 1000 : item.unitPrice,
+      amount: item.quantity * (i === 0 ? item.unitPrice + 1000 : item.unitPrice), note: item.note ?? null,
+    }))
+    return HttpResponse.json<ApiResponse<XlsxSyncPreview | null>>({
+      success: true, error: null, data: {
+        estimateId: target.id, title: target.title, status: target.status, editable: target.status === 'DRAFT',
+        versionChanged: false, items, currentItems: target.items, currentTotal: target.totalAmount,
+        newTotal: items.reduce((sum, it) => sum + it.amount, 0), errors: [], warnings: [],
+      },
+    })
+  }),
+
+  http.get('/api/v1/estimates/:id/export', ({ params }) => {
+    if (!exportTemplate) {
+      return HttpResponse.json<ApiResponse<null>>(
+        { success: false, data: null, error: '등록된 견적서 양식이 없습니다. 먼저 회사 견적서 양식을 올려 주세요.' },
+        { status: 409 },
+      )
+    }
+    return new HttpResponse(new Blob(['mock xlsx']), {
+      headers: {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`견적서_${params.id}.xlsx`)}`,
+      },
+    })
+  }),
+
   http.get('/api/v1/estimates', ({ request }) => {
     const url = new URL(request.url)
     const siteId = url.searchParams.get('siteId')
@@ -192,11 +248,11 @@ export const estimatesHandlers = [
         referenceDate: '2026-05-20', historyMinUnitPrice: 150000, historyMaxUnitPrice: 160000, historyCount: 4,
       },
       {
-        ...base, itemName: '실리콘 코킹 (투명)', unit: 'm', quantity: 40, unitPrice: 3500, amount: 140000,
+        ...base, itemName: '실리콘 코킹', size: '투명', unit: 'm', quantity: 40, unitPrice: 3500, amount: 140000,
         priceSource: 'HISTORY', matchType: 'SIMILAR', referenceItemName: '실리콘코킹', referenceEstimateId: 2,
         referenceDate: '2026-03-02', historyMinUnitPrice: 3000, historyMaxUnitPrice: 3500, historyCount: 2,
       },
-      { ...base, itemName: '경량 칸막이 (65형)', unit: '㎡', quantity: 24.5, unitPrice: 45000, amount: 1102500, priceSource: 'PHOTO' },
+      { ...base, itemName: '경량 칸막이', size: '65형', unit: '㎡', quantity: 24.5, unitPrice: 45000, amount: 1102500, priceSource: 'PHOTO' },
       { ...base, itemName: '방수 시트', unit: '식', quantity: 1, unitPrice: 0, amount: 0, priceSource: 'NONE' },
     ]
 

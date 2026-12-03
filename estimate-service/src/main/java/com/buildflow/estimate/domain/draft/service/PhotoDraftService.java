@@ -152,7 +152,7 @@ public class PhotoDraftService {
     }
 
     /** 기록용 파일 이름: 경로 부분과 제어 문자를 빼고 255자로 자른다. */
-    static String safeFileName(String name) {
+    public static String safeFileName(String name) {
         if (name == null) {
             return null;
         }

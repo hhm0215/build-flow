@@ -103,10 +103,14 @@ export type EstimateKind = 'ORIGINAL' | 'REVISION' | 'ADDITIONAL'
 export interface EstimateItem {
   id: number
   itemName: string
+  /** 회사 견적서 양식의 "사이즈" 칸(예: 1200*2400). 없으면 null */
+  size?: string | null
   unit: string
   quantity: number
   unitPrice: number
   amount: number
+  /** 회사 견적서 양식의 "비고" 칸. 없으면 null */
+  note?: string | null
 }
 
 export interface Estimate {
@@ -141,13 +145,17 @@ export interface EstimateCreateRequest {
 export interface EstimateUpdateRequest {
   title: string
   estimateDate: string
-  items: Pick<EstimateItem, 'itemName' | 'unit' | 'quantity' | 'unitPrice'>[]
+  items: Pick<EstimateItem, 'itemName' | 'size' | 'unit' | 'quantity' | 'unitPrice' | 'note'>[]
   memo?: string
 }
 
 // ── 공내역서 파싱 (Ollama) ─────────────────
 export interface ParsedItemResult {
   itemName: string
+  /** 사진 초안은 사이즈·규격을 품목명과 따로 준다. 공내역서 파싱은 없음 */
+  size?: string | null
+  /** 엑셀 다시 올리기의 비고 칸 */
+  note?: string | null
   unit: string
   quantity: number
   unitPrice: number
@@ -174,6 +182,30 @@ export interface PhotoDraftItem extends ParsedItemResult {
   historyMinUnitPrice: number | null
   historyMaxUnitPrice: number | null
   historyCount: number | null
+}
+
+/** 등록된 회사 견적서 양식(가장 최근 등록본). itemCapacity를 넘는 품목은 행을 늘려 채운다 */
+export interface ExportTemplateInfo {
+  fileName: string | null
+  sha256: string
+  fileSize: number
+  itemCapacity: number
+  uploadedAt: string | null
+}
+
+/** 엑셀 다시 올리기 미리보기(저장 안 함). errors가 있으면 반영 불가 */
+export interface XlsxSyncPreview {
+  estimateId: number
+  title: string
+  status: EstimateStatus
+  editable: boolean
+  versionChanged: boolean
+  items: (ParsedItemResult & { excelRow: number })[]
+  currentItems: EstimateItem[]
+  currentTotal: number
+  newTotal: number
+  errors: string[]
+  warnings: string[]
 }
 
 export interface PhotoDraftResult {

@@ -5,6 +5,12 @@
 
 ## 현재 브랜치·PR: 실행 시 `git status --short --branch`와 열린 GitHub PR을 실측 (문서에 HEAD를 고정하지 않음)
 
+## 완료된 작업 — 견적서 회사 양식 엑셀 동기화 (2026-12-03, PR #319~#321)
+
+- 사용자 결정(12-03 "a방식으로 ㄱㄱ"): 사이트 견적을 회사 양식 엑셀로 내려받고, 엑셀에서 고쳐 다시 올리면 갱신. USB 견적 구조 실측(읽기 전용): 2026 132개 중 130개·2025 144개 중 137개가 같은 회사 양식, 사이즈·비고 칸 사용.
+- #319 품목 사이즈·비고(Flyway V4), 사진 초안 사이즈를 품명과 분리. #320 양식 등록(원본 SHA-256 보관·V5 이력, 저장소 공개라 실제 양식은 커밋 안 함)·엑셀 내려받기(머리글로 열 찾기, 금액·합계 수식, 행·인쇄 영역 확장, 문서 속성 표식). #321 다시 올리기 미리보기·반영, 확정 견적은 수정본 초안.
+- 로컬 풀 Docker 실측(실데이터 읽기 전용): 실제 양식 등록 → 44품목 견적 내려받기 → 수정 → 미리보기(단가·이름 변경·빈 단위 경고 정확). 실측 중 수신처 빈칸 결함(companyName) 발견·수정. USB 이관 가능성 미리보기: 약 860개 중 대부분 도구 보강으로 가능(현장명 칸·합계 불일치·파일 열기 원인).
+
 ## 완료된 작업 — 사진으로 견적 초안 만들기 (2026-12-02, PR #310~#313)
 
 - 사용자 요청: 사진을 찍어 올리면 과거 견적 기반으로 초안 작성. #310 `POST /api/v1/estimates/photo-drafts`(원본 SHA-256 보관·Flyway V3 `estimate_photo_drafts`, 판독기 Claude 키 있으면 Claude→로컬 Ollama `qwen2.5vl:3b`, 과거 견적 단가 사전·편집 거리 유사 품목), #311 화면(업로드 창·단가 근거 표시·작성 화면 채움, 모델 keep_alive 2분), #312 배포 전 백업에 사진 원본 volume 포함(로컬 리허설 복원 행 수·사진 체크섬 일치), #313 CI Maven Central 429 반복 → Google 미러 우선.
@@ -1180,13 +1186,13 @@
 
 ## 다음 세션 진입점 (2026-12-02 갱신)
 
-**Git 상태**: `main`은 PR #306 병합 `85b7a84`. `develop`은 #307~#313(사진 견적·백업·미러)과 기록 PR까지 — 다음 main 릴리스·VPS 배포 대상. PR 병합은 `scripts/agents/merge_pr.py <번호> --wait`로만. 작업은 `origin/develop` 기준 기능 브랜치→`develop` PR(CI·SHA 대조 후 병합)로 진행한다. main 병합은 CI만 돌고 VPS 자동 배포는 없다.
+**Git 상태**: `main`은 PR #317 병합 `ff91f94`(사진 견적 초안·백업·CI 미러·Claude 키 스크립트 포함). `develop`과 main 동기화 후 기록 PR만 앞섬. PR 병합은 `scripts/agents/merge_pr.py <번호> --wait`로만. 작업은 `origin/develop` 기준 기능 브랜치→`develop` PR(CI·SHA 대조 후 병합)로 진행한다. main 병합은 CI만 돌고 VPS 자동 배포는 없다(배포는 에이전트 판단, 12-02 위임).
 
 **작업 PC(2026-12-02~ Mac)**: `export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home` 필요(시스템 java 없음). Node 25. RAM 16GB에 다른 에이전트가 함께 돌아 Docker 전체 스택은 여유 확인 후. VPS는 `ssh buildflow-vps`.
 
 **로컬 실데이터**: (Windows 시절) `bf-audit` 폴더·`.local/local-gateway-port.yml` override로 기동했다. Mac에는 그 폴더·override가 없고 Docker 볼륨이 `build-flow_*`·`buildflow_*` 두 벌이라 실데이터 위치를 기동 전 확인한다. 적재 도구 `scripts/import/`, 백업·ledger는 저장소 밖 `Documents/Dev/build-flow-backups/`.
 
-**VPS 상태**: 2026-12-02 읽기 전용 확인 — HEAD `ddae48a` 그대로(main `85b7a84` 미배포), 16개 Up, 200/401. 2026-11-04 사용자 요청으로 BuildFlow 재가동 확인 후 `sudo buildflow-release deploy ddae48a…` EXIT 0(4c4ca8c→ddae48a, DB 마이그레이션 없음, 공개 / 200·무인증 API 401, 16개 컨테이너 Up). 되돌리기: `sudo buildflow-release rollback 4c4ca8c69bbc6c1f2741e5ec519b3394ce612ad0`. 다른 프로젝트 봇은 이미 내려가 있었고 80/443은 BuildFlow Caddy가 사용. Caddy 컨테이너는 래퍼가 재생성하지 않아 #265 HSTS·중복 헤더 제거 Caddyfile 변경은 Caddy 재적재(root) 전까지 미반영. 운영 DB 실데이터 입력은 여전히 보류(로컬 개발 DB만).
+**VPS 상태**: 2026-12-02 배포 2회 EXIT 0 — `ddae48a→8723184`(Flyway V3 `estimate_photo_drafts`, 배포 전 백업 복원 행 수 일치) 후 `8723184→ff91f94`. 16개 Up, 공개 / 200·무인증 API 401, Kafka healthy. 되돌리기: `sudo buildflow-release rollback 8723184ab9eec5dcb709c4d004d81f1882bbad07`. 사진 판독은 VPS에 Ollama 비전 모델이 없어 Claude 키가 있어야 동작 — root로 `sudo bash /opt/buildflow/scripts/vps/root/set_claude_key.sh` 1회(사용자). Caddy 컨테이너는 래퍼가 재생성하지 않아 #265 HSTS·중복 헤더 제거 Caddyfile 변경은 Caddy 재적재(root) 전까지 미반영. 운영 DB 실데이터 입력은 여전히 보류(로컬 개발 DB만).
 
 **다음 작업**: `.claude/BACKLOG.md`. 실데이터 입력 전 게이트(실제 운영 백업 외부 복원, 운영 DDL 대조, 롤백 훈련, 보안 게이트)는 VPS 재연동(2026-12-01)으로 다시 진행 가능하나 백업 외부 반출·`schema` 래퍼 재설치는 root가 필요하다. 진행률 69/100(2026-11-04 채점).
 

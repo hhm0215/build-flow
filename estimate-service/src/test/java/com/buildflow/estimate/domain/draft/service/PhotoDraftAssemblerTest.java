@@ -61,11 +61,12 @@ class PhotoDraftAssemblerTest {
     }
 
     @Test
-    void 규격은_품목명에_괄호로_붙이고_단위가_없으면_과거_단위를_쓴다() {
+    void 규격은_사이즈_칸으로_보내고_단위가_없으면_과거_단위를_쓴다() {
         PhotoDraftItemResponse item = PhotoDraftAssembler.assemble(
                 List.of(read("실리콘 코킹", "투명", null, "40", null)), dict).get(0);
 
-        assertThat(item.itemName()).isEqualTo("실리콘 코킹 (투명)");
+        assertThat(item.itemName()).isEqualTo("실리콘 코킹");
+        assertThat(item.size()).isEqualTo("투명");
         assertThat(item.unit()).isEqualTo("m");
         assertThat(item.unitPrice()).isEqualByComparingTo("3500");
         assertThat(item.amount()).isEqualByComparingTo("140000");
