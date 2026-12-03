@@ -4,6 +4,8 @@ import { motion } from 'motion/react'
 import { Camera, Download, FileSpreadsheet, FileText, FileUp, GitBranch, History, Pencil, Plus, Trash2, Sparkles } from 'lucide-react'
 import { Alert, Modal, Form, Input, InputNumber, DatePicker, Button, message } from 'antd'
 import SiteSelect from '../../components/SiteSelect'
+import { useCreateSite, useSites } from '../../api/sites.api'
+import { findActiveSiteByName, hasSiteNamed } from '../../utils/siteMatch'
 import dayjs from 'dayjs'
 import PageHeader from '../../components/PageHeader'
 import ErrorState from '../../components/ErrorState'
@@ -25,6 +27,7 @@ import EstimateDeleteModal from './EstimateDeleteModal'
 import EstimateChainModal from './EstimateChainModal'
 import type { Estimate, EstimateStatus, EstimateCreateRequest, ParsedItemResult } from '../../types'
 import {
+  DEFAULT_PHOTO_DRAFT_TITLE,
   estimateSupersededByConfirming,
   estimateTitleFromFileName,
   truncateUtf16,
@@ -169,6 +172,45 @@ export default function EstimateListPage() {
   const createInFlight = useRef(false)
   const [form] = Form.useForm()
   const createMutation = useCreateEstimate()
+  const { data: sites } = useSites()
+  const createSite = useCreateSite()
+  // 사진·공내역서에서 읽은 제목. 같은 이름 현장이 있으면 자동 선택하고, 없으면 새 현장으로 제안한다.
+  const [siteSuggestion, setSiteSuggestion] = useState<string | null>(null)
+  const selectedSiteId = Form.useWatch('siteId', form) as number | undefined
+
+  const linkSiteByTitle = (title: string | null | undefined) => {
+    const name = title?.trim().replace(/\s+/g, ' ') ?? ''
+    const match = findActiveSiteByName(sites, name)
+    if (match) {
+      form.setFieldsValue({ siteId: match.id })
+      setSiteSuggestion(null)
+    } else {
+      setSiteSuggestion(name && name !== DEFAULT_PHOTO_DRAFT_TITLE ? name : null)
+    }
+  }
+
+  /** 수주 전(BIDDING) 현장을 만들고 id를 돌려준다. 실패하면 안내하고 null. */
+  const createBiddingSite = async (siteName: string): Promise<number | null> => {
+    try {
+      const site = await createSite.mutateAsync({ siteName, status: 'BIDDING' })
+      message.success(`새 현장 ‘${site.siteName}’을 수주 전 단계로 만들었습니다.`)
+      return site.id
+    } catch (cause: unknown) {
+      const error = (cause as { response?: { data?: { error?: string } } })?.response?.data?.error
+      message.error(error ?? '현장을 만들지 못했습니다. 다시 시도해 주세요.')
+      return null
+    }
+  }
+
+  const createSuggestedSite = async () => {
+    if (!siteSuggestion || createSite.isPending) return
+    const id = await createBiddingSite(siteSuggestion)
+    if (id != null) {
+      form.setFieldsValue({ siteId: id })
+      setSiteSuggestion(null)
+    }
+  }
+
 
   useEffect(() => {
     // 새로고침·뒤로가기로 작성 모달이 다시 열리지 않도록 일회성 state를 지운다.
@@ -181,7 +223,9 @@ export default function EstimateListPage() {
     setPendingItems(items)
     setUploadOpen(false)
     setOpen(true)
-    form.setFieldsValue({ title: estimateTitleFromFileName(fileName) })
+    const title = estimateTitleFromFileName(fileName)
+    form.setFieldsValue({ title })
+    linkSiteByTitle(title)
   }
 
   const handlePhotoConfirm = (items: ParsedItemResult[], title: string) => {
@@ -189,6 +233,7 @@ export default function EstimateListPage() {
     setPhotoOpen(false)
     setOpen(true)
     form.setFieldsValue({ title })
+    linkSiteByTitle(title)
   }
 
   const handleCreateModalAfterOpen = (visible: boolean) => {
@@ -206,6 +251,7 @@ export default function EstimateListPage() {
     setPendingItems(null)
     setDerived(null)
     setPresetSiteId(undefined)
+    setSiteSuggestion(null)
   }
 
   const handleOk = async () => {
@@ -426,8 +472,18 @@ export default function EstimateListPage() {
               name="siteId"
               label="현장"
               rules={[{ required: true, message: '현장을 선택하세요' }]}
+              extra={siteSuggestion && selectedSiteId == null && !hasSiteNamed(sites, siteSuggestion) ? (
+                <Button
+                  type="link"
+                  style={{ padding: 0 }}
+                  loading={createSite.isPending}
+                  onClick={createSuggestedSite}
+                >
+                  ‘{siteSuggestion}’ 새 현장으로 만들기 (수주 전)
+                </Button>
+              ) : '목록에 없는 현장은 이름을 입력해 바로 만들 수 있습니다.'}
             >
-              <SiteSelect placeholder="현장 검색 / 선택" />
+              <SiteSelect placeholder="현장 검색 / 새 현장 이름 입력" onCreate={createBiddingSite} />
             </Form.Item>
           )}
           <Form.Item

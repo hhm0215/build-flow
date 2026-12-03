@@ -9,6 +9,16 @@ vi.mock('../../api/estimates.api', () => ({
   useConfirmEstimate: () => mutation,
 }))
 
+const siteApi = vi.hoisted(() => ({
+  sites: [] as Array<{ id: number; siteName: string; status: string; archivedAt: string | null }>,
+  updateStatus: vi.fn(),
+}))
+
+vi.mock('../../api/sites.api', () => ({
+  useSites: () => ({ data: siteApi.sites }),
+  useUpdateSiteStatus: () => ({ mutateAsync: siteApi.updateStatus, isPending: false }),
+}))
+
 const draft: Estimate = {
   id: 17,
   siteId: 3,
@@ -27,6 +37,8 @@ const draft: Estimate = {
 }
 
 beforeEach(() => {
+  siteApi.sites = []
+  siteApi.updateStatus.mockReset()
   mutation.mutateAsync.mockReset()
   mutation.isPending = false
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -104,5 +116,51 @@ describe('EstimateConfirmModal', () => {
 
     expect(mutation.mutateAsync).toHaveBeenCalledTimes(1)
     complete?.()
+  })
+
+  it('수주 전 현장이면 확정과 함께 현장을 시공 중으로 바꾼다', async () => {
+    siteApi.sites = [{ id: 3, siteName: '역삼동 사무실', status: 'BIDDING', archivedAt: null }]
+    mutation.mutateAsync.mockResolvedValue({ ...draft, status: 'CONFIRMED' })
+    siteApi.updateStatus.mockResolvedValue({})
+    const onClose = vi.fn()
+    render(<EstimateConfirmModal estimate={draft} onClose={onClose} />)
+
+    expect(screen.getByRole('checkbox')).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: '확정' }))
+
+    await waitFor(() => expect(siteApi.updateStatus).toHaveBeenCalledWith({ id: 3, status: 'IN_PROGRESS' }))
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('현장 단계 바꾸기를 끄면 확정만 한다', async () => {
+    siteApi.sites = [{ id: 3, siteName: '역삼동 사무실', status: 'BIDDING', archivedAt: null }]
+    mutation.mutateAsync.mockResolvedValue({ ...draft, status: 'CONFIRMED' })
+    const onClose = vi.fn()
+    render(<EstimateConfirmModal estimate={draft} onClose={onClose} />)
+
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: '확정' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(siteApi.updateStatus).not.toHaveBeenCalled()
+  })
+
+  it('현장 단계 변경이 실패해도 확정은 끝내고 닫는다', async () => {
+    siteApi.sites = [{ id: 3, siteName: '역삼동 사무실', status: 'BIDDING', archivedAt: null }]
+    mutation.mutateAsync.mockResolvedValue({ ...draft, status: 'CONFIRMED' })
+    siteApi.updateStatus.mockRejectedValue(new Error('down'))
+    const onClose = vi.fn()
+    render(<EstimateConfirmModal estimate={draft} onClose={onClose} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '확정' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+  })
+
+  it('시공 중 현장이면 단계 바꾸기 선택지를 보이지 않는다', () => {
+    siteApi.sites = [{ id: 3, siteName: '역삼동 사무실', status: 'IN_PROGRESS', archivedAt: null }]
+    render(<EstimateConfirmModal estimate={draft} onClose={vi.fn()} />)
+
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   })
 })
