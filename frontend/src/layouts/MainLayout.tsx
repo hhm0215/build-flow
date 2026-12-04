@@ -14,6 +14,7 @@ import {
   Zap,
   ChevronRight,
   Menu,
+  BookOpen,
 } from 'lucide-react'
 import { useSite } from '../api/sites.api'
 import NotificationBell from '../components/NotificationBell'
@@ -31,6 +32,7 @@ const menuItems = [
   { key: '/taxes', icon: Receipt, label: '세금계산서' },
   { key: '/notifications', icon: Bell, label: '알림' },
   { key: '/warranties', icon: ShieldCheck, label: '보증보험' },
+  { key: '/guide', icon: BookOpen, label: '사용 안내' },
 ]
 
 /** 로고·주 메뉴·로그아웃. 데스크톱 사이드바와 모바일/태블릿 Drawer가 같은 내용을 공유한다. */
