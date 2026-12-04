@@ -34,14 +34,14 @@ class SiteFlywayIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Test
-    void freshMysqlRunsV1V2AndHibernateValidatesWithoutCreatingBusinessData() {
+    void freshMysqlRunsV1ToV3AndHibernateValidatesWithoutCreatingBusinessData() {
         assertNotNull(flyway.info().current());
-        assertEquals("2", flyway.info().current().getVersion().toString());
-        assertEquals(2, jdbc.queryForObject(
-                "SELECT COUNT(*) FROM flyway_schema_history WHERE version IN ('1', '2') AND success = 1",
+        assertEquals("3", flyway.info().current().getVersion().toString());
+        assertEquals(3, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM flyway_schema_history WHERE version IN ('1', '2', '3') AND success = 1",
                 Integer.class));
         for (String table : new String[]{"clients", "sites", "site_profits",
-                "processed_profit_events", "purchase_profit_projections"}) {
+                "processed_profit_events", "purchase_profit_projections", "sales_profit_projections"}) {
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class), table);
         }
 
@@ -54,6 +54,7 @@ class SiteFlywayIntegrationTest {
         assertEquals("datetime", column("sites", "archived_at"));
         assertEquals("datetime", column("clients", "archived_at"));
         assertEquals("decimal", column("site_profits", "margin_rate"));
+        assertEquals("decimal", column("site_profits", "total_sales_amount"));
         assertEquals(2, jdbc.queryForObject(
                 "SELECT NUMERIC_SCALE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
                         + "AND TABLE_NAME = 'site_profits' AND COLUMN_NAME = 'margin_rate'", Integer.class));

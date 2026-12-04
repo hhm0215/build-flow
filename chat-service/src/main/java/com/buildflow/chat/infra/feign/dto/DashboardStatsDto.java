@@ -17,6 +17,8 @@ public class DashboardStatsDto {
     private int totalSites;
     private Map<String, Integer> sitesByStatus;
     private BigDecimal totalEstimateAmount;
+    private BigDecimal totalSalesAmount;
+    private int invoicedSiteCount;
     private BigDecimal totalPurchaseAmount;
     private BigDecimal totalMargin;
     private BigDecimal averageMarginRate;
@@ -30,6 +32,7 @@ public class DashboardStatsDto {
         private String siteName;
         private String status;
         private BigDecimal estimateAmount;
+        private BigDecimal salesAmount;
         private BigDecimal purchaseAmount;
         private BigDecimal margin;
         private BigDecimal marginRate;

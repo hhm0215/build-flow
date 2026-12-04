@@ -13,8 +13,14 @@ public class DashboardStatsResponse {
 
     private int totalSites;
     private Map<String, Integer> sitesByStatus;
+    /** 참고값: 수주 전 제외 확정 견적 합계. */
     private BigDecimal totalEstimateAmount;
+    /** 매출 = 수주 전 제외 현장의 매출 세금계산서 공급가액 합계. */
+    private BigDecimal totalSalesAmount;
+    /** 수주 전 제외 현장 중 매출 세금계산서가 있는 현장 수. 마진 합계·평균 마진율의 기준이다. */
+    private int invoicedSiteCount;
     private BigDecimal totalPurchaseAmount;
+    /** 계산서 발행 현장만의 Σ(매출 − 매입). 계산서 없는 현장의 매입은 매출이 없어 손실처럼 보이므로 뺀다. */
     private BigDecimal totalMargin;
     private BigDecimal averageMarginRate;
     private List<SiteProfitSummary> siteProfits;
@@ -26,6 +32,7 @@ public class DashboardStatsResponse {
         private String siteName;
         private String status;
         private BigDecimal estimateAmount;
+        private BigDecimal salesAmount;
         private BigDecimal purchaseAmount;
         private BigDecimal margin;
         private BigDecimal marginRate;

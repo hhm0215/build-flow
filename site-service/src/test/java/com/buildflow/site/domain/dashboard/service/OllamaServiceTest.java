@@ -48,13 +48,13 @@ class OllamaServiceTest {
         return DashboardStatsResponse.builder()
                 .totalSites(1)
                 .sitesByStatus(Map.of("IN_PROGRESS", 1))
-                .totalEstimateAmount(new BigDecimal("1E+7"))
+                .totalEstimateAmount(new BigDecimal("1E+7")).totalSalesAmount(new BigDecimal("1E+7"))
                 .totalPurchaseAmount(new BigDecimal("4000000.00"))
                 .totalMargin(new BigDecimal("6000000.00"))
                 .averageMarginRate(new BigDecimal("60.00"))
                 .siteProfits(List.of(SiteProfitSummary.builder()
                         .siteName("[QA] 현장").status("IN_PROGRESS")
-                        .estimateAmount(new BigDecimal("1E+7")).purchaseAmount(new BigDecimal("4000000.00"))
+                        .estimateAmount(new BigDecimal("1E+7")).salesAmount(new BigDecimal("1E+7")).purchaseAmount(new BigDecimal("4000000.00"))
                         .margin(new BigDecimal("6000000.00")).marginRate(new BigDecimal("60.00"))
                         .build()))
                 .build();
@@ -83,10 +83,10 @@ class OllamaServiceTest {
 
     @Test
     void 시스템_프롬프트는_사실_외_판단을_금지하고_사실은_로케일_고정_표기다() {
-        assertThat(OllamaService.SYSTEM_PROMPT).contains("제공된 사실 외의 판단").contains("견적 미등록")
+        assertThat(OllamaService.SYSTEM_PROMPT).contains("제공된 사실 외의 판단").contains("매출 계산서 미발행")
                 .contains("'다음 할 일' 항목만 옮기고 새로 만들지 마세요");
         assertThat(stats().toPrompt())
-                .contains("- [QA] 현장 (시공 중): 견적 10,000,000원, 매입 4,000,000원, 마진 6,000,000원, 마진율 60.00%")
+                .contains("- [QA] 현장 (시공 중): 매출 10,000,000원, 매입 4,000,000원, 마진 6,000,000원, 마진율 60.00%")
                 .doesNotContain("E+");
     }
 }
