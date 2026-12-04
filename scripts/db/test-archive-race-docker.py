@@ -256,8 +256,11 @@ def exercise_tax(h):
     h.api("tax", "/api/v1/taxes", "POST", dict(body, siteId=active), 201, TAX_PORT)
     require(h.sql("SELECT COUNT(*) FROM buildflow_tax.tax_invoices;") == "1",
             "Active-site control tax invoice did not commit")
-    require(h.sql("SELECT COUNT(*) FROM buildflow_tax.outbox_events;") == "1",
+    # 매출 계산서는 알림용 tax.registered와 현장 매출용 tax.sales.registered를 함께 남긴다(2026-12-04)
+    require(h.sql("SELECT COUNT(*) FROM buildflow_tax.outbox_events WHERE topic = 'tax.registered';") == "1",
             "Active-site control tax outbox did not commit")
+    require(h.sql("SELECT COUNT(*) FROM buildflow_tax.outbox_events WHERE topic = 'tax.sales.registered';") == "1",
+            "Active-site control sales profit outbox did not commit")
     print("[PASS] Active-site control committed tax invoice and outbox")
 
 

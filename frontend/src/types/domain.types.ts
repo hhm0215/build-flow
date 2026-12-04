@@ -86,8 +86,12 @@ export interface SiteUpdateRequest {
 }
 
 // ── Profit (손익) ─────────────────────────────
+// 매출 = 매출(SALES) 세금계산서 공급가액 합계(부가세 제외, 매입과 같은 기준). 견적 합계는 참고값이다.
+// margin = 매출 − 매입, marginRate = margin ÷ 매출 × 100 (매출이 0이면 산출 대상 아님)
 export interface Profit {
   siteId: number
+  totalSalesAmount: number
+  /** 참고용 확정 견적 합계 — 손익 계산에 쓰지 않는다 */
   totalEstimateAmount: number
   totalPurchaseAmount: number
   margin: number
@@ -381,9 +385,17 @@ export interface PaymentConfirmRequest {
 export interface DashboardStats {
   totalSites: number
   sitesByStatus: Record<string, number>
+  /** 수주 전(BIDDING) 제외 현장의 매출 세금계산서 공급가액 합계 */
+  totalSalesAmount: number
+  /** 수주 전 제외, 매출 계산서 공급가액이 0보다 큰 현장 수 */
+  invoicedSiteCount: number
+  /** 참고용 확정 견적 합계 (수주 전 제외) */
   totalEstimateAmount: number
+  /** 수주 전 제외 전체 현장의 매입 합계 */
   totalPurchaseAmount: number
+  /** 계산서 발행 현장만의 Σ(매출 − 매입) */
   totalMargin: number
+  /** totalMargin ÷ 계산서 발행 현장 매출 합계 × 100 */
   averageMarginRate: number
   siteProfits: SiteProfitSummary[]
 }
@@ -392,6 +404,9 @@ export interface SiteProfitSummary {
   siteId: number
   siteName: string
   status: string
+  /** 매출 세금계산서 공급가액 합계 */
+  salesAmount: number
+  /** 참고용 확정 견적 합계 */
   estimateAmount: number
   purchaseAmount: number
   margin: number

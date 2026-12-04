@@ -65,6 +65,29 @@ public class KafkaConsumerService {
                 requiredRevision(payload), requiredAmount(payload, "totalAmount"));
     }
 
+    @KafkaListener(topics = "tax.sales.registered", groupId = "site-service-group")
+    public void consumeTaxSalesRegistered(String message) {
+        consumeSales(message, ProfitEventType.TAX_SALES_REGISTERED);
+    }
+
+    @KafkaListener(topics = "tax.sales.updated", groupId = "site-service-group")
+    public void consumeTaxSalesUpdated(String message) {
+        consumeSales(message, ProfitEventType.TAX_SALES_UPDATED);
+    }
+
+    @KafkaListener(topics = "tax.sales.deleted", groupId = "site-service-group")
+    public void consumeTaxSalesDeleted(String message) {
+        consumeSales(message, ProfitEventType.TAX_SALES_DELETED);
+    }
+
+    private void consumeSales(String message, ProfitEventType type) {
+        KafkaEvent<Map<String, Object>> event = readEvent(message, type);
+        Map<String, Object> payload = event.getPayload();
+        profitService.applySalesEvent(event.getEventId(), type,
+                requiredId(payload, "taxInvoiceId"), requiredId(payload, "siteId"),
+                requiredRevision(payload), requiredAmount(payload, "salesAmount"));
+    }
+
     private KafkaEvent<Map<String, Object>> readEvent(String message, ProfitEventType expectedType) {
         try {
             KafkaEvent<Map<String, Object>> event = objectMapper.readValue(

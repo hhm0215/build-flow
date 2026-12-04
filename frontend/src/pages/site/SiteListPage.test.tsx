@@ -121,10 +121,13 @@ const populateRelations = () => {
 }
 
 describe('SiteListPage relation failures', () => {
-  it('조회 성공 후 실제 빈 목록만 0건·0원으로 표시한다', async () => {
+  it('조회 성공 후 실제 빈 목록만 0건·0원으로 표시하고 매출은 계산서 미발행으로 둔다', async () => {
     renderPage()
 
-    expect(await screen.findAllByText('₩0')).toHaveLength(4)
+    expect(await screen.findAllByText('₩0')).toHaveLength(2)
+    // 매출 카드 값 + 마진 카드 보조 문구
+    expect(screen.getAllByText('계산서 미발행')).toHaveLength(2)
+    expect(screen.getByText('견적 합계 ₩0 참고')).toBeInTheDocument()
     expect(screen.getByText('이 현장에 연결된 견적서가 아직 없습니다.')).toBeInTheDocument()
     expect(screen.getByText('이 현장에 연결된 세금계산서가 아직 없습니다.')).toBeInTheDocument()
     expect(screen.getByText('이 현장에 연결된 공내역 또는 매입 내역이 아직 없습니다.')).toBeInTheDocument()
@@ -151,11 +154,34 @@ describe('SiteListPage relation failures', () => {
     query.purchasesError = true
     renderPage()
 
-    expect(await screen.findByText('견적서·매입 조회 후 산출')).toBeInTheDocument()
+    expect(await screen.findByText('세금계산서·매입 조회 후 산출')).toBeInTheDocument()
     expect(screen.getAllByText('조회 실패')).toHaveLength(2)
-    expect(screen.getAllByText('₩3,000')).not.toHaveLength(0)
+    expect(screen.getByText('매출 계산서 1건 · 견적 합계 ₩3,000 참고')).toBeInTheDocument()
     expect(screen.getByText('미수금 ₩1,100', { exact: false })).toBeInTheDocument()
-    expect(screen.queryByText('₩2,200')).not.toBeInTheDocument()
+    expect(screen.queryByText('₩200')).not.toBeInTheDocument()
+  })
+
+  it('세금계산서 조회만 실패하면 매출·마진을 0원이나 계산서 미발행으로 확정하지 않는다', async () => {
+    populateRelations()
+    query.taxesError = true
+    renderPage()
+
+    expect(await screen.findByText('세금계산서·매입 조회 후 산출')).toBeInTheDocument()
+    // 매출·세금계산서 합계·마진 카드
+    expect(screen.getAllByText('조회 실패')).toHaveLength(3)
+    expect(screen.queryByText('계산서 미발행')).not.toBeInTheDocument()
+    expect(screen.queryByText('마진율 20.0%')).not.toBeInTheDocument()
+  })
+
+  it('매출 계산서가 없으면 견적·매입이 있어도 마진을 산출하지 않고 견적 합계는 참고로만 보여준다', async () => {
+    populateRelations()
+    query.taxes = []
+    renderPage()
+
+    expect(await screen.findByText('견적 합계 ₩3,000 참고')).toBeInTheDocument()
+    expect(screen.getAllByText('계산서 미발행')).toHaveLength(2)
+    expect(screen.queryByText('₩-800')).not.toBeInTheDocument()
+    expect(screen.queryByText(/마진율/)).not.toBeInTheDocument()
   })
 
   it('견적 카드는 견적일을 업무 날짜로, 생성 시각은 등록일로 구분해 표시한다', async () => {
@@ -167,15 +193,18 @@ describe('SiteListPage relation failures', () => {
     expect(screen.queryByText(/작성일/)).not.toBeInTheDocument()
   })
 
-  it('모든 관계 조회가 성공하면 실제 합계와 마진을 표시한다', async () => {
+  it('모든 관계 조회가 성공하면 매출 계산서 공급가액 기준 합계와 마진을 표시한다', async () => {
     populateRelations()
     renderPage()
 
-    expect(await screen.findByText('마진율 73.3%')).toBeInTheDocument()
-    expect(screen.getAllByText('₩3,000')).not.toHaveLength(0)
+    // 매출 1,000(공급가액) − 매입 800 = 200, 견적 3,000은 참고값
+    expect(await screen.findByText('마진율 20.0%')).toBeInTheDocument()
+    expect(screen.getByText('매출 계산서 1건 · 견적 합계 ₩3,000 참고')).toBeInTheDocument()
+    expect(screen.getAllByText('₩1,000')).not.toHaveLength(0)
     expect(screen.getAllByText('₩800')).not.toHaveLength(0)
     expect(screen.getAllByText('₩1,100')).not.toHaveLength(0)
-    expect(screen.getByText('₩2,200')).toBeInTheDocument()
+    expect(screen.getByText('₩200')).toBeInTheDocument()
+    expect(screen.queryByText('₩2,200')).not.toBeInTheDocument()
   })
 
   it('캐시에 과거 금액이 남아도 재조회 실패 시 확정 금액처럼 표시하지 않는다', async () => {
@@ -196,7 +225,8 @@ describe('SiteListPage relation failures', () => {
     renderPage()
 
     expect(await screen.findByText('견적서를 불러오지 못했습니다.')).toBeInTheDocument()
-    expect(screen.getAllByText('조회 실패')).toHaveLength(2)
+    expect(screen.getByText('견적 합계 조회 실패')).toBeInTheDocument()
+    expect(screen.queryByText('견적 합계 ₩0 참고')).not.toBeInTheDocument()
   })
 
   it('관계 조회 중에는 합계와 마진을 0원으로 확정하지 않는다', async () => {

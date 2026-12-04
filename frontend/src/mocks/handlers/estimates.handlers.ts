@@ -13,6 +13,11 @@ const conflict = (error: string) =>
 
 let exportTemplate: ExportTemplateInfo | null = null
 
+/** 대시보드·손익 목업 집계용 현재 견적 목록(참고 금액). */
+export function listMockEstimates(): Estimate[] {
+  return estimates
+}
+
 export const estimatesHandlers = [
   // 견적서 엑셀 양식 — /:id 경로보다 먼저 둔다
   http.get('/api/v1/estimates/export-template', () =>

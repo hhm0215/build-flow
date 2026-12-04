@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 public class ProfitDto {
     private Long siteId;
     private BigDecimal totalEstimateAmount;
+    private BigDecimal totalSalesAmount;
     private BigDecimal totalPurchaseAmount;
     private BigDecimal margin;
     private BigDecimal marginRate;

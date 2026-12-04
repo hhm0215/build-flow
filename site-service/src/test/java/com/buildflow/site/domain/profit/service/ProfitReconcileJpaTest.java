@@ -74,6 +74,7 @@ class ProfitReconcileJpaTest {
         profitService.applyEvent(parsed, ProfitEventType.ESTIMATE_PARSED, siteId, amount("1000.00"), null);
         profitService.applyPurchaseEvent(UUID.randomUUID().toString(), ProfitEventType.PURCHASE_REGISTERED,
                 11L, siteId, 1L, amount("300.00"));
+        sales("1000.00");
         stubEstimate("1000.00", event(parsed, "ESTIMATE_PARSED"));
         stubPurchase("300.00", item(11L, 1L, "300.00"));
         long processedBefore = processedRepository.count();
@@ -105,6 +106,8 @@ class ProfitReconcileJpaTest {
     void dryRunReportsDriftWithoutChangingAnything() {
         profitService.applyEvent(UUID.randomUUID().toString(), ProfitEventType.ESTIMATE_PARSED,
                 siteId, amount("500.00"), null);
+        // 매출(세금계산서)은 재계산 원천이 아니라 현재 값을 그대로 두고 마진을 같은 공식으로 비교한다
+        sales("1500.00");
         String lost = UUID.randomUUID().toString();
         stubEstimate("1500.00", event(lost, "ESTIMATE_PARSED"));
         stubPurchase("200.00", item(21L, 1L, "200.00"));
@@ -129,6 +132,7 @@ class ProfitReconcileJpaTest {
     void applyRewritesTotalsProjectionsAndIgnoresLateDuplicateEvents() {
         String applied = UUID.randomUUID().toString();
         profitService.applyEvent(applied, ProfitEventType.ESTIMATE_PARSED, siteId, amount("1000.00"), null);
+        sales("1200.00");
         // 원천에는 반영됐지만 site에 도착하지 않은 이벤트(대체 + 수정본 확정)
         String supersededDeleted = UUID.randomUUID().toString();
         String revisionParsed = UUID.randomUUID().toString();
@@ -244,6 +248,7 @@ class ProfitReconcileJpaTest {
 
     @Test
     void extremeTotalsKeepMarginRateWithinColumnAndOverflowIsConflict() {
+        sales("1.00");
         stubEstimate("1.00");
         stubPurchase("9999999999999.99", item(1L, 1L, "9999999999999.99"));
 
@@ -392,6 +397,13 @@ class ProfitReconcileJpaTest {
 
     private SiteProfit profit() {
         return profitRepository.findBySiteId(siteId).orElseThrow();
+    }
+
+    /** 현장 매출 = 매출 세금계산서 공급가액. 재계산은 매출을 바꾸지 않으므로 이벤트로 미리 넣는다. */
+    private void sales(String value) {
+        profitService.applySalesEvent(UUID.randomUUID().toString(), ProfitEventType.TAX_SALES_REGISTERED,
+                // 테스트끼리 DB를 공유하므로 계산서 id가 다른 현장과 겹치지 않게 무작위로 둔다
+                java.util.concurrent.ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE / 2), siteId, 1L, amount(value));
     }
 
     private BigDecimal amount(String value) {

@@ -68,6 +68,7 @@ function Get-Payload { param([string]$EventId, [string]$Type, [string]$Payload)
 $e1 = '11111111-1111-4111-8111-000000000001'; $e3 = '11111111-1111-4111-8111-000000000003'
 $p1 = '22222222-2222-4222-8222-000000000001'; $p2 = '22222222-2222-4222-8222-000000000002'; $p3 = '22222222-2222-4222-8222-000000000003'
 $t1 = '33333333-3333-4333-8333-000000000001'; $t2 = '33333333-3333-4333-8333-000000000002'
+$s1 = '55555555-5555-4555-8555-000000000001'
 $n1 = '44444444-4444-4444-8444-000000000001'; $n2 = '44444444-4444-4444-8444-000000000002'
 
 try {
@@ -89,7 +90,8 @@ try {
     }
 
     # Scenario at "backup time":
-    #   site 1 consistent; site 2 confirmed estimate never reflected (UNEXPLAINED drift);
+    #   site 1 consistent (sales invoice 1,000,000 consumed -> sales projection, margin = sales - purchase);
+    #   site 2 confirmed estimate never reflected (UNEXPLAINED drift);
     #   site 3 confirmed estimate whose outbox event is still PENDING; site 4 purchase event SENT but
     #   not consumed by site-service; site 5 purchase event PENDING after failed attempts (no drift yet).
     $now = '2026-10-23 01:00:00'
@@ -111,7 +113,10 @@ INSERT INTO buildflow_purchase.outbox_events (event_id, attempts, created_at, la
  ('$p3', 3, '$now', 'broker timeout', '$now', '$(Get-Payload $p3 'PURCHASE_DELETED' '{"purchaseId":9,"siteId":5,"revision":2,"totalAmount":0}')', '9', NULL, 'PENDING', 'purchase.deleted');
 INSERT INTO buildflow_tax.outbox_events (event_id, attempts, claim_token, created_at, lease_until, next_attempt_at, payload_json, record_key, sent_at, status, topic) VALUES
  ('$t1', 1, NULL, '$now', NULL, '$now', '$(Get-Payload $t1 'TAX_REGISTERED' '{"taxInvoiceId":1,"siteId":1}')', '1', '$now', 'SENT', 'tax.registered'),
- ('$t2', 1, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '$now', '$now', '$now', '$(Get-Payload $t2 'TAX_PAYMENT_CONFIRMED' '{"taxInvoiceId":1,"siteId":1}')', '1', NULL, 'CLAIMED', 'tax.payment.confirmed');
+ ('$t2', 1, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '$now', '$now', '$now', '$(Get-Payload $t2 'TAX_PAYMENT_CONFIRMED' '{"taxInvoiceId":1,"siteId":1}')', '1', NULL, 'CLAIMED', 'tax.payment.confirmed'),
+ ('$s1', 1, NULL, '$now', NULL, '$now', '$(Get-Payload $s1 'TAX_SALES_REGISTERED' '{"taxInvoiceId":1,"siteId":1,"revision":1,"salesAmount":1000000.00}')', '1', '$now', 'SENT', 'tax.sales.registered');
+INSERT INTO buildflow_tax.tax_invoices (id, counterparty, created_at, issue_date, payment_confirmed, site_id, supply_amount, tax_amount, total_amount, type, event_revision) VALUES
+ (1, 'c1', '$now', '2026-10-01', b'0', 1, 1000000.00, 100000.00, 1100000.00, 'SALES', 1);
 INSERT INTO buildflow_notification.outbox_events (event_id, attempts, created_at, next_attempt_at, payload_json, record_key, sent_at, status, topic, suppressed_at) VALUES
  ('$n1', 1, '$now', '$now', '$(Get-Payload $n1 'WARRANTY_EXPIRING' '{"warrantyId":3,"siteId":1}')', '3', '$now', 'SENT', 'warranty.expiring', NULL),
  ('$n2', 0, '$now', '$now', '$(Get-Payload $n2 'WARRANTY_EXPIRING' '{"warrantyId":3,"siteId":1}')', '3', NULL, 'SUPPRESSED', 'warranty.expiring', '$now');
@@ -120,11 +125,13 @@ INSERT INTO buildflow_notification.processed_notification_events (event_id, proc
 INSERT INTO buildflow_notification.defect_warranties (id, created_at, ocr_status, site_id) VALUES
  (1, '$now', 'PENDING', 1), (2, '$now', 'PENDING', 2), (3, '$now', 'MANUAL', 1);
 INSERT INTO buildflow_site.processed_profit_events (event_id, event_type, site_id) VALUES
- ('$e1', 'ESTIMATE_PARSED', 1), ('$p1', 'PURCHASE_REGISTERED', 1);
+ ('$e1', 'ESTIMATE_PARSED', 1), ('$p1', 'PURCHASE_REGISTERED', 1), ('$s1', 'TAX_SALES_REGISTERED', 1);
+INSERT INTO buildflow_site.sales_profit_projections (tax_invoice_id, current_amount, deleted, last_event_id, last_revision, site_id) VALUES
+ (1, 1000000.00, b'0', '$s1', 1, 1);
 INSERT INTO buildflow_site.purchase_profit_projections (purchase_id, current_amount, deleted, last_event_id, last_revision, site_id) VALUES
  (1, 300000.00, b'0', '$p1', 1, 1);
-INSERT INTO buildflow_site.site_profits (created_at, margin, margin_rate, site_id, total_estimate_amount, total_purchase_amount) VALUES
- ('$now', 700000.00, 70.00, 1, 1000000.00, 300000.00);
+INSERT INTO buildflow_site.site_profits (created_at, margin, margin_rate, site_id, total_estimate_amount, total_purchase_amount, total_sales_amount) VALUES
+ ('$now', 700000.00, 70.00, 1, 1000000.00, 300000.00, 1000000.00);
 "@
     Invoke-SqlText -Name 'seed.sql' -Sql $seed
 
@@ -135,7 +142,7 @@ INSERT INTO buildflow_site.site_profits (created_at, margin, margin_rate, site_i
     Assert-That 'A: OCR PENDING 2 (ids 1,2)' ($r.ocrPending.count -eq 2 -and (@($r.ocrPending.rows | ForEach-Object { $_.id }) -join ',') -eq '1,2')
     Assert-That 'A: outbox counts' ((Get-OutboxCount $r 'estimate' 'SENT') -eq 1 -and (Get-OutboxCount $r 'estimate' 'PENDING') -eq 1 -and
         (Get-OutboxCount $r 'purchase' 'SENT') -eq 2 -and (Get-OutboxCount $r 'purchase' 'PENDING') -eq 1 -and
-        (Get-OutboxCount $r 'tax' 'SENT') -eq 1 -and (Get-OutboxCount $r 'tax' 'CLAIMED') -eq 1 -and
+        (Get-OutboxCount $r 'tax' 'SENT') -eq 2 -and (Get-OutboxCount $r 'tax' 'CLAIMED') -eq 1 -and
         (Get-OutboxCount $r 'notification' 'SENT') -eq 1 -and (Get-OutboxCount $r 'notification' 'SUPPRESSED') -eq 1 -and $r.unsentOutboxTotal -eq 3) ($r.outbox | ConvertTo-Json -Compress)
     $failedPending = @($r.outbox | Where-Object { $_.service -eq 'purchase' -and $_.status -eq 'PENDING' })[0]
     Assert-That 'A: failed-attempt PENDING visible (retried/error)' ($failedPending.retried -eq 1 -and $failedPending.withError -eq 1)
@@ -158,7 +165,7 @@ INSERT INTO buildflow_site.processed_profit_events (event_id, event_type, site_i
 INSERT INTO buildflow_notification.processed_notification_events (event_id, processed_at) VALUES ('$e3', '$now'), ('$p3', '$now'), ('$t1', '$now'), ('$t2', '$now');
 INSERT INTO buildflow_site.purchase_profit_projections (purchase_id, current_amount, deleted, last_event_id, last_revision, site_id) VALUES (2, 80000.00, b'0', '$p2', 1, 4);
 INSERT INTO buildflow_site.site_profits (created_at, margin, margin_rate, site_id, total_estimate_amount, total_purchase_amount) VALUES
- ('$now', 500000.00, 100.00, 2, 500000.00, 0.00), ('$now', 200000.00, 100.00, 3, 200000.00, 0.00), ('$now', -80000.00, 0.00, 4, 0.00, 80000.00);
+ ('$now', 0.00, 0.00, 2, 500000.00, 0.00), ('$now', 0.00, 0.00, 3, 200000.00, 0.00), ('$now', -80000.00, 0.00, 4, 0.00, 80000.00);
 "@
     Invoke-SqlText -Name 'fix.sql' -Sql $fix
     $b = Invoke-Checker

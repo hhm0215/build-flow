@@ -21,12 +21,13 @@ import java.util.function.Function;
  * 대시보드 AI 요약에 넘길 사실을 서버가 결정적으로 분류한다. 모델은 이 사실을 문장으로 옮기기만 한다.
  *
  * <ul>
- *   <li>견적 합계 0 → 견적 미등록(데이터 없음). 손익·마진율 평가와 주의 판정에서 뺀다.</li>
- *   <li>수주 전(BIDDING) → 계약 전 견적. 손익 평가에서 뺀다.</li>
- *   <li>매입 합계 0 → 매입 미입력(견적만 등록). "매입 0원, 마진율 100%"로 보이지 않게 손익·마진율 평가와 주의 판정에서 뺀다.</li>
+ *   <li>매출은 매출 세금계산서 공급가액 합계다(2026-12-04 사용자 결정, 견적은 매출로 보지 않는다).</li>
+ *   <li>수주 전(BIDDING) → 계약 전. 손익 평가에서 뺀다.</li>
+ *   <li>매출 합계 0 → 매출 계산서 미발행(데이터 없음). 손익·마진율 평가와 주의 판정에서 뺀다.</li>
+ *   <li>매입 합계 0 → 매입 미입력. "매입 0원, 마진율 100%"로 보이지 않게 손익·마진율 평가와 주의 판정에서 뺀다.</li>
  *   <li>그 외 → 마진 &lt; 0이면 적자, 마진율 &lt; 10%면 저마진, 나머지는 정상.</li>
  *   <li>마진·마진율 합계는 손익 평가 대상(매입이 입력된 현장)만으로 서버가 계산한다.</li>
- *   <li>다음 할 일도 적자 → 저마진 → 매입 입력 → 견적 미등록 순으로 서버가 정한다.</li>
+ *   <li>다음 할 일도 적자 → 저마진 → 매입 입력 → 매출 계산서 연결 순으로 서버가 정한다.</li>
  * </ul>
  * 금액·비율은 실행 환경 로케일과 무관하게 Locale.ROOT로 미리 문자열화한다.
  */
@@ -35,13 +36,13 @@ public record DashboardSummaryFacts(
         String statusCounts,
         List<String> evaluatedSites,
         List<String> warningSites,
-        List<String> noEstimateSites,
+        List<String> noSalesSites,
         List<String> noPurchaseSites,
         List<String> biddingSites,
         List<String> nextActions,
-        String totalEstimate,
+        String totalSales,
         String totalPurchase,
-        String evaluatedEstimate,
+        String evaluatedSales,
         String evaluatedPurchase,
         String totalMargin,
         String averageMarginRate,
@@ -60,7 +61,7 @@ public record DashboardSummaryFacts(
     public record PromptSections(
             List<String> evaluatedSites,
             List<String> noPurchaseSites,
-            List<String> noEstimateSites,
+            List<String> noSalesSites,
             List<String> biddingSites,
             List<String> nextActions
     ) {
@@ -76,35 +77,36 @@ public record DashboardSummaryFacts(
     static final String NO_PURCHASE_RATE = "매입이 입력된 현장이 없어 마진율을 계산하지 않음";
 
     static final String NO_SITE_MESSAGE =
-            "아직 등록된 현장이 없습니다. 현장을 만들고 견적·매입을 등록하면 손익 요약을 볼 수 있습니다.";
-    static final String NO_DATA_MESSAGE_PREFIX = "아직 견적·매입이 등록된 현장이 없습니다.";
+            "아직 등록된 현장이 없습니다. 현장을 만들고 매출 세금계산서·매입을 등록하면 손익 요약을 볼 수 있습니다.";
+    static final String NO_DATA_MESSAGE_PREFIX = "아직 매출 세금계산서·매입이 등록된 현장이 없습니다.";
 
     public static DashboardSummaryFacts from(DashboardStatsResponse stats) {
         List<SiteProfitSummary> sites = stats.getSiteProfits() == null ? List.of() : stats.getSiteProfits();
         List<String> evaluated = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
-        List<String> noEstimate = new ArrayList<>();
+        List<String> noSales = new ArrayList<>();
         List<String> noPurchase = new ArrayList<>();
         List<String> bidding = new ArrayList<>();
         List<String> lossActions = new ArrayList<>();
         List<String> lowMarginActions = new ArrayList<>();
-        List<String> estimateActions = new ArrayList<>();
+        List<String> salesActions = new ArrayList<>();
         List<String> names = new ArrayList<>();
         List<Ranked> rankedEvaluated = new ArrayList<>();
-        List<Ranked> rankedNoEstimate = new ArrayList<>();
+        List<Ranked> rankedNoSales = new ArrayList<>();
         List<Ranked> rankedNoPurchase = new ArrayList<>();
         List<Ranked> rankedBidding = new ArrayList<>();
-        List<Ranked> rankedEstimateActions = new ArrayList<>();
+        List<Ranked> rankedSalesActions = new ArrayList<>();
         boolean hasData = false;
-        BigDecimal evaluatedEstimate = BigDecimal.ZERO;
+        BigDecimal evaluatedSales = BigDecimal.ZERO;
         BigDecimal evaluatedPurchase = BigDecimal.ZERO;
 
         for (SiteProfitSummary site : sites) {
+            BigDecimal sales = orZero(site.getSalesAmount());
             BigDecimal estimate = orZero(site.getEstimateAmount());
             BigDecimal purchase = orZero(site.getPurchaseAmount());
             BigDecimal margin = orZero(site.getMargin());
             BigDecimal rate = orZero(site.getMarginRate());
-            if (estimate.signum() != 0 || purchase.signum() != 0) {
+            if (sales.signum() != 0 || purchase.signum() != 0) {
                 hasData = true;
             }
             if (site.getSiteName() != null && !site.getSiteName().isBlank()) {
@@ -112,39 +114,41 @@ public record DashboardSummaryFacts(
             }
             String label = site.getSiteName() + " (" + SiteStatus.labelOf(site.getStatus()) + ")";
 
-            if (estimate.signum() <= 0) {
-                String line = purchase.signum() == 0
-                        ? label + ": 견적·매입 미등록"
-                        : label + ": 견적 미등록, 매입 " + won(purchase) + " 등록됨";
-                String action = site.getSiteName() + ": 견적 등록";
-                noEstimate.add(line);
-                estimateActions.add(action);
-                rankedNoEstimate.add(new Ranked(line, purchase, purchase, BigDecimal.ZERO));
-                rankedEstimateActions.add(new Ranked(action, purchase, BigDecimal.ZERO, BigDecimal.ZERO));
-                continue;
-            }
             if (SiteStatus.BIDDING.name().equals(site.getStatus())) {
-                String line = label + ": 계약 전 견적 " + won(estimate);
+                String line = estimate.signum() > 0
+                        ? label + ": 계약 전 견적 " + won(estimate)
+                        : label + ": 계약 전, 견적 미등록";
                 bidding.add(line);
                 rankedBidding.add(new Ranked(line, estimate, estimate, BigDecimal.ZERO));
                 continue;
             }
-            if (purchase.signum() == 0) {
-                // 과거 견적만 등록하고 매입을 아직 넣지 않은 현장. 마진율 100%로 합산하면 손익을 부풀린다.
-                String line = label + ": 견적 " + won(estimate) + ", 매입 미입력";
-                noPurchase.add(line);
-                rankedNoPurchase.add(new Ranked(line, estimate, estimate, BigDecimal.ZERO));
+            if (sales.signum() <= 0) {
+                String line = purchase.signum() == 0
+                        ? label + ": 매출 계산서·매입 미등록"
+                        : label + ": 매출 계산서 미발행, 매입 " + won(purchase) + " 등록됨";
+                String action = site.getSiteName() + ": 매출 세금계산서 연결";
+                noSales.add(line);
+                salesActions.add(action);
+                rankedNoSales.add(new Ranked(line, purchase, purchase, BigDecimal.ZERO));
+                rankedSalesActions.add(new Ranked(action, purchase, BigDecimal.ZERO, BigDecimal.ZERO));
                 continue;
             }
-            evaluatedEstimate = evaluatedEstimate.add(estimate);
+            if (purchase.signum() == 0) {
+                // 매출 계산서만 있고 매입을 아직 넣지 않은 현장. 마진율 100%로 합산하면 손익을 부풀린다.
+                String line = label + ": 매출 " + won(sales) + ", 매입 미입력";
+                noPurchase.add(line);
+                rankedNoPurchase.add(new Ranked(line, sales, sales, BigDecimal.ZERO));
+                continue;
+            }
+            evaluatedSales = evaluatedSales.add(sales);
             evaluatedPurchase = evaluatedPurchase.add(purchase);
-            String line = label + ": 견적 " + won(estimate) + ", 매입 " + won(purchase)
+            String line = label + ": 매출 " + won(sales) + ", 매입 " + won(purchase)
                     + ", 마진 " + won(margin) + ", 마진율 " + percent(rate);
             evaluated.add(line);
-            rankedEvaluated.add(new Ranked(line, estimate, estimate, purchase));
+            rankedEvaluated.add(new Ranked(line, sales, sales, purchase));
             if (margin.signum() < 0) {
                 warnings.add(label + ": 적자 (마진 " + won(margin) + ", 마진율 " + percent(rate) + ")");
-                lossActions.add(site.getSiteName() + ": 매입 내역과 추가공사 견적 누락 여부 확인");
+                lossActions.add(site.getSiteName() + ": 매입 내역과 매출 세금계산서 누락 여부 확인");
             } else if (rate.compareTo(LOW_MARGIN_RATE) < 0) {
                 warnings.add(label + ": 저마진 (마진율 " + percent(rate) + ", 기준 10% 미만)");
                 lowMarginActions.add(site.getSiteName() + ": 남은 매입 계획과 마진 확인");
@@ -152,39 +156,39 @@ public record DashboardSummaryFacts(
         }
 
         boolean anyEvaluated = !evaluated.isEmpty();
-        BigDecimal evaluatedMargin = evaluatedEstimate.subtract(evaluatedPurchase);
+        BigDecimal evaluatedMargin = evaluatedSales.subtract(evaluatedPurchase);
         String rate;
         if (anyEvaluated) {
             rate = percent(evaluatedMargin.multiply(BigDecimal.valueOf(100))
-                    .divide(evaluatedEstimate, 2, RoundingMode.HALF_UP));
+                    .divide(evaluatedSales, 2, RoundingMode.HALF_UP));
         } else {
             rate = noPurchase.isEmpty() ? NO_EVALUATED_RATE : NO_PURCHASE_RATE;
         }
-        // 우선순위: 적자 → 저마진 → 매입 입력 → 견적 미등록. 모델이 할 일을 새로 만들지 않도록 서버가 정한다.
+        // 우선순위: 적자 → 저마진 → 매입 입력 → 매출 계산서 연결. 모델이 할 일을 새로 만들지 않도록 서버가 정한다.
         List<String> actions = new ArrayList<>(lossActions);
         actions.addAll(lowMarginActions);
         if (!noPurchase.isEmpty()) {
             actions.add("매입 입력 필요(" + noPurchase.size() + "개)");
         }
-        actions.addAll(estimateActions);
+        actions.addAll(salesActions);
 
         List<String> promptActions = new ArrayList<>(lossActions);
         promptActions.addAll(lowMarginActions);
         if (!noPurchase.isEmpty()) {
             promptActions.add("매입 입력 필요(" + noPurchase.size() + "개)");
         }
-        promptActions.addAll(capped(rankedEstimateActions,
-                (count, rest) -> "외 " + count + "개 현장 견적 등록"));
+        promptActions.addAll(capped(rankedSalesActions,
+                (count, rest) -> "외 " + count + "개 현장 매출 세금계산서 연결"));
         PromptSections promptSections = new PromptSections(
-                capped(rankedEvaluated, (count, rest) -> "외 " + count + "개 (견적 합계 " + won(sum(rest, Ranked::first))
+                capped(rankedEvaluated, (count, rest) -> "외 " + count + "개 (매출 합계 " + won(sum(rest, Ranked::first))
                         + ", 매입 합계 " + won(sum(rest, Ranked::second)) + ")"),
-                capped(rankedNoPurchase, (count, rest) -> "외 " + count + "개 (견적 합계 " + won(sum(rest, Ranked::first))
+                capped(rankedNoPurchase, (count, rest) -> "외 " + count + "개 (매출 합계 " + won(sum(rest, Ranked::first))
                         + ", 매입 미입력)"),
-                capped(rankedNoEstimate, (count, rest) -> {
+                capped(rankedNoSales, (count, rest) -> {
                     BigDecimal purchaseSum = sum(rest, Ranked::first);
                     return purchaseSum.signum() == 0
-                            ? "외 " + count + "개 (견적·매입 미등록)"
-                            : "외 " + count + "개 (견적 미등록, 등록된 매입 합계 " + won(purchaseSum) + ")";
+                            ? "외 " + count + "개 (매출 계산서·매입 미등록)"
+                            : "외 " + count + "개 (매출 계산서 미발행, 등록된 매입 합계 " + won(purchaseSum) + ")";
                 }),
                 capped(rankedBidding, (count, rest) -> "외 " + count + "개 (계약 전 견적 합계 "
                         + won(sum(rest, Ranked::first)) + ")"),
@@ -194,15 +198,15 @@ public record DashboardSummaryFacts(
                 statusCounts(stats.getSitesByStatus()),
                 List.copyOf(evaluated),
                 List.copyOf(warnings),
-                List.copyOf(noEstimate),
+                List.copyOf(noSales),
                 List.copyOf(noPurchase),
                 List.copyOf(bidding),
                 List.copyOf(actions),
-                won(orZero(stats.getTotalEstimateAmount())),
+                won(orZero(stats.getTotalSalesAmount())),
                 // 매입 미입력 현장만 있어 매입 합계가 0이면 "매입 0원" 대신 미입력으로 적는다.
                 orZero(stats.getTotalPurchaseAmount()).signum() == 0 && !noPurchase.isEmpty()
                         ? "미입력" : won(orZero(stats.getTotalPurchaseAmount())),
-                won(evaluatedEstimate),
+                won(evaluatedSales),
                 won(evaluatedPurchase),
                 won(evaluatedMargin),
                 rate,
@@ -232,13 +236,13 @@ public record DashboardSummaryFacts(
         return items.stream().map(amount).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    /** 견적·매입이 하나도 없을 때 모델 대신 돌려줄 결정적 안내. */
+    /** 매출 계산서·매입이 하나도 없을 때 모델 대신 돌려줄 결정적 안내. */
     public String noDataMessage() {
         if (totalSites == 0) {
             return NO_SITE_MESSAGE;
         }
         return NO_DATA_MESSAGE_PREFIX + " 등록된 현장 " + totalSites + "개는 손실이 아니라 아직 데이터가 없는 상태입니다."
-                + " 견적을 등록하면 손익 요약을 볼 수 있습니다.";
+                + " 매출 세금계산서를 현장에 연결하면 손익 요약을 볼 수 있습니다.";
     }
 
     /**
@@ -250,19 +254,19 @@ public record DashboardSummaryFacts(
         sb.append("### 1. 전체 현황\n\n");
         sb.append("- 전체 현장 ").append(totalSites).append("개 (").append(statusCounts).append(")\n");
         sb.append("- 손익 평가 대상 ").append(evaluatedSites.size()).append("개, 매입 미입력 ")
-                .append(noPurchaseSites.size()).append("개, 견적 미등록 ")
-                .append(noEstimateSites.size()).append("개, 수주 전 ").append(biddingSites.size()).append("개\n\n");
+                .append(noPurchaseSites.size()).append("개, 매출 계산서 미발행 ")
+                .append(noSalesSites.size()).append("개, 수주 전 ").append(biddingSites.size()).append("개\n\n");
         sb.append("### 2. 손익\n\n");
-        sb.append("- 합계(수주 전 제외): 견적 ").append(totalEstimate).append(", 매입 ").append(totalPurchase).append('\n');
+        sb.append("- 합계(수주 전 제외): 매출(세금계산서) ").append(totalSales).append(", 매입 ").append(totalPurchase).append('\n');
         sb.append("- ").append(marginLine()).append('\n');
         if (!noPurchaseSites.isEmpty()) {
             sb.append("- ").append(noPurchaseExclusion()).append('\n');
         }
-        if (!noEstimateSites.isEmpty()) {
-            sb.append("- 견적 미등록 현장은 손실이 아니라 아직 데이터가 없는 상태라 손익 평가에서 뺐습니다.\n");
+        if (!noSalesSites.isEmpty()) {
+            sb.append("- 매출 계산서 미발행 현장은 손실이 아니라 아직 매출이 잡히지 않은 상태라 손익 평가에서 뺐습니다.\n");
         }
         if (!biddingSites.isEmpty()) {
-            sb.append("- 수주 전 현장은 계약 전 견적이라 손익 평가에서 뺐습니다.\n");
+            sb.append("- 수주 전 현장은 계약 전이라 손익 평가에서 뺐습니다.\n");
         }
         sb.append('\n');
         sb.append("### 3. 주의 현장\n\n");
@@ -275,12 +279,12 @@ public record DashboardSummaryFacts(
         return sb.toString().strip();
     }
 
-    /** 마진·마진율 문장. 손익 평가 대상(매입 입력 현장)이 없으면 계산하지 않았다는 사실만 적는다. */
+    /** 마진·마진율 문장. 손익 평가 대상(매출 계산서·매입 입력 현장)이 없으면 계산하지 않았다는 사실만 적는다. */
     private String marginLine() {
         if (evaluatedSites.isEmpty()) {
             return "마진율: " + averageMarginRate;
         }
-        return "마진(매입 입력 현장 " + evaluatedSites.size() + "개 기준): 견적 " + evaluatedEstimate
+        return "마진(매출 계산서·매입 입력 현장 " + evaluatedSites.size() + "개 기준): 매출 " + evaluatedSales
                 + ", 매입 " + evaluatedPurchase + ", 마진 " + totalMargin + ", 마진율 " + averageMarginRate;
     }
 
@@ -306,10 +310,10 @@ public record DashboardSummaryFacts(
         sb.append("- 전체 현장 수: ").append(totalSites).append("개\n");
         sb.append("- 상태별: ").append(statusCounts).append('\n');
         sb.append("- 손익 평가 대상 현장: ").append(evaluatedSites.size()).append("개")
-                .append(" (매입 미입력 ").append(noPurchaseSites.size()).append("개, 견적 미등록 ")
-                .append(noEstimateSites.size()).append("개, 수주 전 ")
+                .append(" (매입 미입력 ").append(noPurchaseSites.size()).append("개, 매출 계산서 미발행 ")
+                .append(noSalesSites.size()).append("개, 수주 전 ")
                 .append(biddingSites.size()).append("개는 평가 제외)\n");
-        sb.append("- 합계(수주 전 제외, 견적 미등록 현장의 매입 포함): 견적 ").append(totalEstimate).append(", 매입 ").append(totalPurchase)
+        sb.append("- 합계(수주 전 제외, 매출 계산서 미발행 현장의 매입 포함): 매출(세금계산서) ").append(totalSales).append(", 매입 ").append(totalPurchase)
                 .append('\n');
         sb.append("- ").append(marginLine()).append('\n');
         if (!noPurchaseSites.isEmpty()) {
@@ -320,8 +324,8 @@ public record DashboardSummaryFacts(
         // 주의 현장은 전부, 나머지 목록은 금액 큰 순 상위 N개 + "외 N개(합계)" 한 줄.
         section(sb, "손익 평가 대상 현장", promptSections.evaluatedSites());
         section(sb, "주의 현장 (서버 판정: 적자 또는 마진율 10% 미만)", warningSites);
-        section(sb, "매입 미입력 현장 (견적만 등록, 마진율 계산 제외)", promptSections.noPurchaseSites());
-        section(sb, "견적 미등록 현장 (손실 아님, 데이터 없음)", promptSections.noEstimateSites());
+        section(sb, "매입 미입력 현장 (매출 계산서만 있음, 마진율 계산 제외)", promptSections.noPurchaseSites());
+        section(sb, "매출 계산서 미발행 현장 (손실 아님, 매출 데이터 없음)", promptSections.noSalesSites());
         section(sb, "수주 전 현장 (계약 전, 손익 평가 제외)", promptSections.biddingSites());
         section(sb, "다음 할 일 (서버 판정, 이 목록만 옮길 것)", promptSections.nextActions());
 

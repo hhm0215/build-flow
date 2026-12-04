@@ -51,9 +51,14 @@ class ExpectedValueTests(unittest.TestCase):
         self.assertEqual(e2e.expected_outstanding([(1100000, 1100000)])["unpaidCount"], 0)
 
     def test_profit_and_margin_rate(self):
-        self.assertEqual(e2e.expected_profit(1500000, 200000),
-                         {"totalEstimateAmount": Decimal(1500000), "totalPurchaseAmount": Decimal(200000),
+        # 매출 = 매출 세금계산서 공급가액(2026-12-04). 견적은 참고값이라 마진에 들어가지 않는다.
+        self.assertEqual(e2e.expected_profit(1500000, 200000, 1500000),
+                         {"totalEstimateAmount": Decimal(1500000), "totalSalesAmount": Decimal(1500000),
+                          "totalPurchaseAmount": Decimal(200000),
                           "margin": Decimal(1300000), "marginRate": Decimal("86.67")})
+        no_invoice = e2e.expected_profit(1500000, 200000)
+        self.assertEqual((no_invoice["totalSalesAmount"], no_invoice["margin"], no_invoice["marginRate"]),
+                         (Decimal(0), Decimal(-200000), Decimal(0)))
         self.assertEqual(e2e.margin_rate(0, 100), Decimal(0))
         self.assertEqual(e2e.margin_rate(1, 100000), Decimal("-999.99"))  # 서버 하한과 같다
         self.assertEqual(e2e.margin_rate(3, 2), Decimal("33.33"))
@@ -238,7 +243,7 @@ class ScenarioTests(unittest.TestCase):
         return {
             ("POST", f"/api/v1/sites/{site_id}/profit/reconcile"): reconcile_body(False),
             ("POST", f"/api/v1/sites/{site_id}/profit/reconcile?apply=true"): reconcile_body(True),
-            ("GET", f"/api/v1/sites/{site_id}/profit"): ok({"siteId": site_id, **totals}),
+            ("GET", f"/api/v1/sites/{site_id}/profit"): ok({"siteId": site_id, **totals, "totalSalesAmount": 1500000.00}),
             ("POST", f"/api/v1/sites/{e2e.MISSING_ID}/profit/reconcile"):
                 lambda h: (404, {"success": False}) if "Authorization" in h else (401, {}),
             ("GET", "/api/v1/sites"): lambda h: ok([]) if "Authorization" in h else (401, {}),
@@ -253,7 +258,7 @@ class ScenarioTests(unittest.TestCase):
     def test_reconcile_scenario_passes_when_converged(self):
         s, rec = self.scenarios(self.reconcile_routes(41))
         s.revision_site_id = 41
-        s.revision_expected = e2e.expected_profit(1500000, 200000)
+        s.revision_expected = e2e.expected_profit(1500000, 200000, 1500000)
         s.reconcile()
         self.assertEqual(rec.failed, 0, rec.render())
         self.assertEqual(len(rec.checks), 7)
@@ -261,7 +266,7 @@ class ScenarioTests(unittest.TestCase):
     def test_reconcile_scenario_reports_mismatch(self):
         s, rec = self.scenarios(self.reconcile_routes(41, matched=False, orphan=1))
         s.revision_site_id = 41
-        s.revision_expected = e2e.expected_profit(1500000, 200000)
+        s.revision_expected = e2e.expected_profit(1500000, 200000, 1500000)
         s.reconcile()
         failed = [c.name for c in rec.checks if not c.ok]
         self.assertIn("dry-run 일치(matched)", failed)

@@ -35,9 +35,9 @@ class TaxFlywayIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Test
-    void freshMysqlRunsV1V2AndHibernateValidatesWithoutCreatingBusinessData() {
+    void freshMysqlRunsV1ToV3AndHibernateValidatesWithoutCreatingBusinessData() {
         assertNotNull(flyway.info().current());
-        assertEquals("2", flyway.info().current().getVersion().toString());
+        assertEquals("3", flyway.info().current().getVersion().toString());
         assertEquals(1, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '1' AND success = 1",
                 Integer.class));
@@ -54,6 +54,7 @@ class TaxFlywayIntegrationTest {
                 (resultSet, row) -> resultSet.getString(2));
         assertNotNull(taxDdl);
         assertTrue(taxDdl.contains("`payment_confirmed` bit(1) NOT NULL"));
+        assertTrue(taxDdl.contains("`event_revision` bigint NOT NULL DEFAULT '1'"));
         assertTrue(taxDdl.contains("enum('PURCHASE','SALES')"));
         assertTrue(taxDdl.contains("COLLATE=utf8mb4_unicode_ci"));
 

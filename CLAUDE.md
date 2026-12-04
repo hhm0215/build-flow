@@ -113,6 +113,7 @@ bun run preview         # 빌드 결과 미리보기
 - `estimate.parsed` / `estimate.deleted`: estimate-service → site-service (손익 재계산)
 - `purchase.registered` / `purchase.updated` / `purchase.deleted`: purchase-service → site-service
 - `tax.registered` / `tax.payment.confirmed`: tax-service → notification-service (알림). 미수금은 tax-service DB에서 직접 계산하며 site-service는 두 토픽을 소비하지 않음
+- `tax.sales.registered` / `tax.sales.updated` / `tax.sales.deleted`: tax-service → site-service (현장 매출 = 매출 계산서 공급가액, 계산서별 revision projection)
 - notification-service: 모든 토픽 구독 → 인앱 알림
 - 손익용 revision/projection을 도입할 때는 DB 롤백 이벤트가 더 높은 revision으로 남지 않도록 transactional outbox를 먼저 적용한다. 새 eventId 처리 기록을 배포할 때는 기존 consumer offset·집계/알림 기준선을 대조하고 과거 토픽 전체 재생을 금지한다.
 
@@ -128,8 +129,9 @@ bun run preview         # 빌드 결과 미리보기
 ### 손익 계산
 
 ```
-마진 = SUM(견적서 금액) - SUM(매입 금액)
-마진율 = 마진 / SUM(견적서 금액) × 100
+매출 = SUM(매출 세금계산서 공급가액)        ← 2026-12-04 사용자 결정. 견적 합계는 참고값
+마진 = 매출 - SUM(매입 금액)
+마진율 = 마진 / 매출 × 100                  (매출 계산서 없는 현장은 '계산서 미발행', 마진 합계·평균에서 제외)
 미수금 = SUM(매출 세금계산서) - SUM(입금 확인 금액)
 ```
 

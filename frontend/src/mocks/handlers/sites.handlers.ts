@@ -40,6 +40,11 @@ export function archivedSiteCreateError(siteId: number | null | undefined) {
   )
 }
 
+/** 대시보드·손익 목업 집계용 현재 현장 목록. */
+export function listMockSites(): Site[] {
+  return sites
+}
+
 /** 매입 현장 배정 등 다른 서비스의 site 참조 검증(Feign)에 해당. */
 export function mockSiteExists(siteId: number): boolean {
   return sites.some((s) => s.id === siteId)

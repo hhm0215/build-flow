@@ -305,10 +305,11 @@ def margin_rate(estimate: Any, purchase: Any) -> Decimal:
     return max(rate, Decimal("-999.99"))
 
 
-def expected_profit(estimate: Any, purchase: Any) -> dict:
-    est, pur = dec(estimate), dec(purchase)
-    return {"totalEstimateAmount": est, "totalPurchaseAmount": pur,
-            "margin": est - pur, "marginRate": margin_rate(est, pur)}
+def expected_profit(estimate: Any, purchase: Any, sales: Any = "0") -> dict:
+    """매출 = 매출 세금계산서 공급가액(2026-12-04). 견적 합계는 참고값이라 마진에 들어가지 않는다."""
+    est, pur, sal = dec(estimate), dec(purchase), dec(sales)
+    return {"totalEstimateAmount": est, "totalSalesAmount": sal, "totalPurchaseAmount": pur,
+            "margin": sal - pur, "marginRate": margin_rate(sal, pur)}
 
 
 def active_estimate_total(estimates: Iterable[dict]) -> Decimal:
@@ -640,7 +641,11 @@ class Scenarios:
         self.rec.check(s, "유효 확정 합계 1,500,000", active == Decimal("1500000"), f"active={active}")
         expected = expected_profit(active, "200000")
         ok, prof = self.wait_profit(site["id"], expected)
-        self.rec.fields(s, "손익 수렴(1,500,000/200,000/86.67%)", prof, expected)
+        self.rec.fields(s, "손익 수렴(견적 1,500,000 참고·매입 200,000·매출 계산서 없음)", prof, expected)
+        self.invoice(site["id"], "SALES", 1500000, 150000)
+        expected = expected_profit(active, "200000", "1500000")
+        ok, prof = self.wait_profit(site["id"], expected)
+        self.rec.fields(s, "매출 계산서 반영 손익 수렴(1,500,000/200,000/86.67%)", prof, expected)
 
         update_body = {"title": f"{self.prefix} 변경 시도", "estimateDate": self.today,
                        "items": [{"itemName": "x", "unit": "식", "quantity": 1, "unitPrice": 1}]}
@@ -672,8 +677,10 @@ class Scenarios:
         self.rec.fields(s, "dry-run 플래그·건수", dry, {
             "siteId": site_id, "applyRequested": False, "applied": False, "estimateEventsToMark": 0,
             "purchaseEventsToMark": 0, "purchaseProjectionsToRewrite": 0, "orphanEstimateEvents": 0})
-        self.rec.fields(s, "원천 합계 = 기대 손익", dry.get("source"), self.revision_expected)
-        self.rec.fields(s, "현재 합계 = 원천 합계", dry.get("before"), self.revision_expected)
+        # 재계산 원천은 견적·매입뿐이라 응답 합계에 매출이 없다. 매출(세금계산서)은 현재 값을 유지하고 마진만 같은 공식으로 비교한다.
+        totals = {k: v for k, v in self.revision_expected.items() if k != "totalSalesAmount"}
+        self.rec.fields(s, "원천 합계 = 기대 손익", dry.get("source"), totals)
+        self.rec.fields(s, "현재 합계 = 원천 합계", dry.get("before"), totals)
         applied = self.api.ok("POST", f"{path}?apply=true") or {}
         self.rec.fields(s, "일치 상태 apply는 무변경", applied,
                         {"applyRequested": True, "applied": False, "matched": True})

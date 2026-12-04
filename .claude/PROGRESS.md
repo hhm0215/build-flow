@@ -5,6 +5,11 @@
 
 ## 현재 브랜치·PR: 실행 시 `git status --short --branch`와 열린 GitHub PR을 실측 (문서에 HEAD를 고정하지 않음)
 
+## 완료된 작업 — 현장 매출을 매출 세금계산서 기준으로 (2026-12-04)
+
+- 사용자 결정(12-04): 견적은 부정확 → 매출은 매출 세금계산서(공급가액)만 집계, 계산서 없는 현장은 '계산서 미발행'으로 손익 합계 제외. tax `tax.sales.*` outbox(계산서별 revision)→site 매출 projection·`total_sales_amount`, 마진 = 매출 − 매입. 기존 계산서 기동 시 보충 발행·기존 마진 재계산. 대시보드·현장 상세/목록·AI 요약·채팅 문구 전환.
+- 로컬 실측(풀 Docker, 적용 전 site·tax mysqldump): 보충 32건 발행·소비 32건, 매출 있는 현장 25곳 합계 4.052억 = 매출 계산서 공급가액 합계, 마진 공식 불일치 0. 미연결 계산서 47행은 BACKLOG(사용자 매핑 결정 대기).
+
 ## 완료된 작업 — 휴대폰 화면 배치 수정·로컬 Tailscale 접속 (2026-12-04)
 
 - 사용자가 휴대폰(Tailscale)으로 로컬 사이트 확인. 로컬 frontend만 Mac Tailscale 주소에 추가 바인딩(`.local/tailnet-frontend.yml`, 저장소 밖). 390px 점검: 견적 상단 버튼 세로 꺾임·목록 처리 열 고정이 금액 가림·필터 제목 열 낭비 → 767px 이하 CSS 수정. test 377/377·lint·build PASS.
