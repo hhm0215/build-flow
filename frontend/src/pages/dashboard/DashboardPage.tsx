@@ -253,7 +253,8 @@ export function buildStatCards(stats: {
     {
       title: '총 매입',
       value: `\u20A9${formatAmount(stats.totalPurchaseAmount)}`,
-      change: `매출 대비 ${stats.totalSalesAmount > 0 ? `${((stats.totalPurchaseAmount / stats.totalSalesAmount) * 100).toFixed(0)}%` : '-'}`,
+      // 계산서 없는 현장의 매입까지 계산서 매출로 나누면 비율이 부풀므로, 계산서·매입이 모두 있는 현장끼리 비교한다.
+      change: `매출 대비 ${evaluation.salesAmount > 0 ? `${((evaluation.purchaseAmount / evaluation.salesAmount) * 100).toFixed(0)}%` : '-'}`,
       changeType: 'neutral',
       icon: ShoppingCart,
       accentColor: '#f59e0b',

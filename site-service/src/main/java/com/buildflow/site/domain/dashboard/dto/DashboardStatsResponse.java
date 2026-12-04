@@ -20,7 +20,10 @@ public class DashboardStatsResponse {
     /** 수주 전 제외 현장 중 매출 세금계산서가 있는 현장 수. 마진 합계·평균 마진율의 기준이다. */
     private int invoicedSiteCount;
     private BigDecimal totalPurchaseAmount;
-    /** 계산서 발행 현장만의 Σ(매출 − 매입). 계산서 없는 현장의 매입은 매출이 없어 손실처럼 보이므로 뺀다. */
+    /**
+     * 매출 계산서·매입이 모두 있는 현장만의 Σ(매출 − 매입). 계산서 없는 현장의 매입은 손실처럼, 매입 0원 현장은
+     * 마진율 100%처럼 보이므로 뺀다(화면 evaluateMargin·AI 요약과 같은 기준).
+     */
     private BigDecimal totalMargin;
     private BigDecimal averageMarginRate;
     private List<SiteProfitSummary> siteProfits;

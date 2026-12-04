@@ -81,10 +81,28 @@ class DashboardServiceTest {
         assertThat(stats.getTotalMargin()).isEqualByComparingTo("500");
         assertThat(stats.getAverageMarginRate()).isEqualByComparingTo("25.00");
         SiteProfitSummary estimateOnlySite = stats.getSiteProfits().get(0);
+        assertThat(estimateOnlySite.getSiteName()).isEqualTo("견적만현장");
         assertThat(estimateOnlySite.getSalesAmount()).isEqualByComparingTo("0");
         assertThat(estimateOnlySite.getEstimateAmount()).isEqualByComparingTo("5000");
         assertThat(estimateOnlySite.getMargin()).isEqualByComparingTo("-1000");
         assertThat(estimateOnlySite.getMarginRate()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void 매입_0원인_계산서_현장은_매출에는_넣고_마진_합계에서는_뺀다() {
+        when(sites.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(
+                site(2, "매입미입력", SiteStatus.IN_PROGRESS),
+                site(1, "정상현장", SiteStatus.IN_PROGRESS)));
+        when(profits.findBySiteIdIn(any())).thenReturn(List.of(
+                profit(2, "3000", "0"),
+                profit(1, "1000", "600")));
+
+        DashboardStatsResponse stats = service.getStats();
+
+        assertThat(stats.getTotalSalesAmount()).isEqualByComparingTo("4000");
+        assertThat(stats.getInvoicedSiteCount()).isEqualTo(2);
+        assertThat(stats.getTotalMargin()).isEqualByComparingTo("400");
+        assertThat(stats.getAverageMarginRate()).isEqualByComparingTo("40.00");
     }
 
     @Test

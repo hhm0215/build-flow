@@ -167,9 +167,11 @@ class Harness:
 
     def profit(self, site_id, estimate, purchase):
         result = self.api("site", f"/api/v1/sites/{site_id}/profit")
+        # 매출은 매출 세금계산서 기준(2026-12-04). 이 시험은 tax-service 없이 돌아 매출 0, 마진 = 0 − 매입이다.
         require(Decimal(str(result["totalEstimateAmount"])) == Decimal(estimate)
+                and Decimal(str(result["totalSalesAmount"])) == 0
                 and Decimal(str(result["totalPurchaseAmount"])) == Decimal(purchase)
-                and Decimal(str(result["margin"])) == Decimal(estimate) - Decimal(purchase),
+                and Decimal(str(result["margin"])) == -Decimal(purchase),
                 "Synthetic profit disagrees with committed sources")
 
     def state(self):

@@ -80,13 +80,14 @@ public class DashboardService {
                 .toList();
 
         // 수주 전(BIDDING) 현장의 금액은 계약 전이라 전체 손익 합계에 넣지 않는다. 현장별 목록에는 그대로 보인다.
-        // 매출은 매출 세금계산서 기준이며, 마진 합계·평균 마진율은 계산서가 있는 현장만으로 계산한다.
+        // 매출은 매출 세금계산서 기준이며, 마진 합계·평균 마진율은 계산서·매입이 모두 있는 현장만으로 계산한다.
         Set<Long> biddingSiteIds = sites.stream()
                 .filter(site -> site.getStatus() == SiteStatus.BIDDING)
                 .map(Site::getId)
                 .collect(Collectors.toSet());
         BigDecimal totalSales = BigDecimal.ZERO;
         BigDecimal totalMargin = BigDecimal.ZERO;
+        BigDecimal evaluatedSales = BigDecimal.ZERO;
         int invoicedSiteCount = 0;
         for (SiteProfit profit : profits) {
             if (biddingSiteIds.contains(profit.getSiteId())) {
@@ -97,15 +98,19 @@ public class DashboardService {
             if (profit.getTotalSalesAmount().signum() > 0) {
                 invoicedSiteCount++;
                 totalSales = totalSales.add(profit.getTotalSalesAmount());
-                totalMargin = totalMargin.add(profit.getTotalSalesAmount().subtract(profit.getTotalPurchaseAmount()));
+                // 매입 0원 현장은 마진율 100%로 부풀리므로 마진 합계에서 뺀다(화면·AI 요약과 같은 기준)
+                if (profit.getTotalPurchaseAmount().signum() > 0) {
+                    evaluatedSales = evaluatedSales.add(profit.getTotalSalesAmount());
+                    totalMargin = totalMargin.add(profit.getTotalSalesAmount().subtract(profit.getTotalPurchaseAmount()));
+                }
             }
         }
 
         BigDecimal averageMarginRate = BigDecimal.ZERO;
-        if (totalSales.compareTo(BigDecimal.ZERO) > 0) {
+        if (evaluatedSales.compareTo(BigDecimal.ZERO) > 0) {
             averageMarginRate = totalMargin
                     .multiply(BigDecimal.valueOf(100))
-                    .divide(totalSales, 2, RoundingMode.HALF_UP);
+                    .divide(evaluatedSales, 2, RoundingMode.HALF_UP);
         }
 
         return DashboardStatsResponse.builder()

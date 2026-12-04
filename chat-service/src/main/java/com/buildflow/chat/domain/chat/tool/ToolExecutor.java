@@ -148,8 +148,8 @@ public class ToolExecutor {
         result.put("totalPurchaseAmount", stats.getTotalPurchaseAmount());
         result.put("totalMargin", stats.getTotalMargin());
         result.put("averageMarginRate", stats.getAverageMarginRate());
-        result.put("totalsNote", "매출은 매출 세금계산서 공급가액 합계이고 견적액은 참고값이다. 총마진·마진율은 매출 계산서가 있는 "
-                + "현장(invoicedSiteCount)만으로 계산했다. 합계·마진율은 수주 전(BIDDING) 현장을 제외한 값이며 현장별 목록에는 수주 전 현장도 포함된다.");
+        result.put("totalsNote", "매출은 매출 세금계산서 공급가액 합계이고 견적액은 참고값이다. 총마진·마진율은 매출 계산서와 매입이 모두 "
+                + "있는 현장만으로 계산했다(invoicedSiteCount는 매출 계산서가 있는 현장 수). 합계·마진율은 수주 전(BIDDING) 현장을 제외한 값이며 현장별 목록에는 수주 전 현장도 포함된다.");
         result.put("siteProfitsTotalCount", all.size());
         result.put("siteProfits", all.subList(0, Math.min(all.size(), LIST_LIMIT)));
         if (all.size() > LIST_LIMIT) {

@@ -305,10 +305,11 @@ def margin_rate(estimate: Any, purchase: Any) -> Decimal:
     return max(rate, Decimal("-999.99"))
 
 
-def expected_profit(estimate: Any, purchase: Any) -> dict:
-    est, pur = dec(estimate), dec(purchase)
-    return {"totalEstimateAmount": est, "totalPurchaseAmount": pur,
-            "margin": est - pur, "marginRate": margin_rate(est, pur)}
+def expected_profit(estimate: Any, purchase: Any, sales: Any = "0") -> dict:
+    """매출 = 매출 세금계산서 공급가액(2026-12-04). 견적 합계는 참고값이라 마진에 들어가지 않는다."""
+    est, pur, sal = dec(estimate), dec(purchase), dec(sales)
+    return {"totalEstimateAmount": est, "totalSalesAmount": sal, "totalPurchaseAmount": pur,
+            "margin": sal - pur, "marginRate": margin_rate(sal, pur)}
 
 
 def active_estimate_total(estimates: Iterable[dict]) -> Decimal:
@@ -640,7 +641,11 @@ class Scenarios:
         self.rec.check(s, "유효 확정 합계 1,500,000", active == Decimal("1500000"), f"active={active}")
         expected = expected_profit(active, "200000")
         ok, prof = self.wait_profit(site["id"], expected)
-        self.rec.fields(s, "손익 수렴(1,500,000/200,000/86.67%)", prof, expected)
+        self.rec.fields(s, "손익 수렴(견적 1,500,000 참고·매입 200,000·매출 계산서 없음)", prof, expected)
+        self.invoice(site["id"], "SALES", 1500000, 150000)
+        expected = expected_profit(active, "200000", "1500000")
+        ok, prof = self.wait_profit(site["id"], expected)
+        self.rec.fields(s, "매출 계산서 반영 손익 수렴(1,500,000/200,000/86.67%)", prof, expected)
 
         update_body = {"title": f"{self.prefix} 변경 시도", "estimateDate": self.today,
                        "items": [{"itemName": "x", "unit": "식", "quantity": 1, "unitPrice": 1}]}
