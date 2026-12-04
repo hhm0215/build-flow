@@ -58,6 +58,13 @@ public class TaxInvoice {
     @Column(columnDefinition = "TEXT")
     private String memo;
 
+    /**
+     * 현장 손익(매출) 이벤트 순서. 수정·삭제마다 1씩 올라가 site-service가 늦게 도착한 이벤트를 버린다.
+     * 기존 행은 1로 시작하도록 기본값을 둔다(ddl-auto update가 컬럼을 추가하는 운영 DB 포함).
+     */
+    @Column(nullable = false, columnDefinition = "bigint not null default 1")
+    private long eventRevision = 1L;
+
     @CreatedDate
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -91,6 +98,16 @@ public class TaxInvoice {
         this.counterparty = counterparty;
         this.issueDate = issueDate;
         this.memo = memo;
+    }
+
+    /** 수정·삭제 직전에 호출해 이번 변경의 손익 이벤트 revision을 받는다. */
+    public long nextEventRevision() {
+        this.eventRevision = Math.addExact(this.eventRevision, 1L);
+        return this.eventRevision;
+    }
+
+    public boolean isSales() {
+        return this.type == TaxInvoiceType.SALES;
     }
 
     public void validateMutable() {

@@ -3,10 +3,12 @@ package com.buildflow.site.domain.profit.service;
 import com.buildflow.site.domain.profit.dto.ProfitResponse;
 import com.buildflow.site.domain.profit.entity.ProcessedProfitEvent;
 import com.buildflow.site.domain.profit.entity.PurchaseProfitProjection;
+import com.buildflow.site.domain.profit.entity.SalesProfitProjection;
 import com.buildflow.site.domain.profit.entity.SiteProfit;
 import com.buildflow.site.domain.profit.event.ProfitEventType;
 import com.buildflow.site.domain.profit.repository.ProcessedProfitEventRepository;
 import com.buildflow.site.domain.profit.repository.PurchaseProfitProjectionRepository;
+import com.buildflow.site.domain.profit.repository.SalesProfitProjectionRepository;
 import com.buildflow.site.domain.profit.repository.SiteProfitRepository;
 import com.buildflow.site.domain.site.repository.SiteRepository;
 import com.buildflow.site.global.exception.BusinessException;
@@ -28,6 +30,7 @@ public class ProfitService {
     private final SiteProfitRepository siteProfitRepository;
     private final ProcessedProfitEventRepository processedEventRepository;
     private final PurchaseProfitProjectionRepository purchaseProjectionRepository;
+    private final SalesProfitProjectionRepository salesProjectionRepository;
     private final SiteRepository siteRepository;
 
     public ProfitResponse getProfit(Long siteId) {
@@ -139,6 +142,85 @@ public class ProfitService {
         log.info("매입 projection 반영: eventId={}, purchaseId={}, revision={}, delta={}, deleted={}",
                 eventId, purchaseId, revision, delta, incomingDeleted);
         return true;
+    }
+
+    /**
+     * 매출 세금계산서 상태 스냅샷을 반영한다(현장 매출 = 매출 계산서 공급가액 합계).
+     * 매입과 같이 계산서별 가장 높은 revision만 매출에 기여하고, 삭제된 계산서는 다시 살아나지 않는다.
+     * 계산서의 현장은 바뀌지 않으므로 다른 현장으로 온 같은 계산서는 실패시켜 재시도·DLT로 드러낸다.
+     */
+    @Transactional
+    public boolean applySalesEvent(String eventId, ProfitEventType eventType, Long taxInvoiceId,
+                                   Long siteId, long revision, BigDecimal salesAmount) {
+        validateSalesEvent(eventId, eventType, taxInvoiceId, siteId, revision, salesAmount);
+        lockSite(siteId);
+        if (processedEventRepository.existsById(eventId)) {
+            log.info("이미 반영한 매출 손익 이벤트 생략: eventId={}", eventId);
+            return false;
+        }
+
+        SalesProfitProjection projection = salesProjectionRepository.findById(taxInvoiceId).orElse(null);
+        if (projection != null && !projection.getSiteId().equals(siteId)) {
+            throw new IllegalArgumentException("같은 세금계산서의 siteId가 변경되었습니다.");
+        }
+
+        processedEventRepository.saveAndFlush(
+                new ProcessedProfitEvent(eventId, siteId, eventType.name()));
+
+        boolean incomingDeleted = eventType == ProfitEventType.TAX_SALES_DELETED;
+        if (projection != null) {
+            int revisionOrder = Long.compare(revision, projection.getLastRevision());
+            if (revisionOrder < 0) {
+                log.info("지연 도착한 매출 이벤트 생략: eventId={}, taxInvoiceId={}, revision={}, latest={}",
+                        eventId, taxInvoiceId, revision, projection.getLastRevision());
+                return false;
+            }
+            if (revisionOrder == 0) {
+                if (!projection.hasSameState(siteId, salesAmount, incomingDeleted)) {
+                    throw new IllegalArgumentException("같은 세금계산서 revision의 상태가 충돌합니다.");
+                }
+                log.info("이미 반영한 매출 revision 생략: eventId={}, taxInvoiceId={}, revision={}",
+                        eventId, taxInvoiceId, revision);
+                return false;
+            }
+            if (projection.isDeleted() && !incomingDeleted) {
+                throw new IllegalArgumentException("삭제된 세금계산서는 다시 활성화할 수 없습니다.");
+            }
+        }
+
+        BigDecimal previousContribution = projection == null ? BigDecimal.ZERO : projection.contribution();
+        BigDecimal nextContribution = incomingDeleted ? BigDecimal.ZERO : salesAmount;
+        BigDecimal delta = nextContribution.subtract(previousContribution);
+
+        if (projection == null) {
+            salesProjectionRepository.save(new SalesProfitProjection(
+                    taxInvoiceId, siteId, revision, salesAmount, incomingDeleted, eventId));
+        } else {
+            projection.replace(revision, salesAmount, incomingDeleted, eventId);
+        }
+
+        if (delta.signum() != 0) {
+            loadOrCreateProfit(siteId).adjustSalesAmount(delta);
+        }
+        log.info("매출 projection 반영: eventId={}, taxInvoiceId={}, revision={}, delta={}, deleted={}",
+                eventId, taxInvoiceId, revision, delta, incomingDeleted);
+        return true;
+    }
+
+    private void validateSalesEvent(String eventId, ProfitEventType eventType, Long taxInvoiceId,
+                                    Long siteId, long revision, BigDecimal salesAmount) {
+        boolean salesType = eventType == ProfitEventType.TAX_SALES_REGISTERED
+                || eventType == ProfitEventType.TAX_SALES_UPDATED
+                || eventType == ProfitEventType.TAX_SALES_DELETED;
+        boolean validTypeRevision = eventType == ProfitEventType.TAX_SALES_REGISTERED
+                ? revision == 1L : revision >= 2L;
+        if (eventId == null || !eventId.equals(UUID.fromString(eventId).toString())
+                || !salesType || !validTypeRevision
+                || taxInvoiceId == null || taxInvoiceId <= 0
+                || siteId == null || siteId <= 0
+                || salesAmount == null || salesAmount.signum() < 0) {
+            throw new IllegalArgumentException("잘못된 매출 손익 이벤트");
+        }
     }
 
     private void validateEvent(String eventId, ProfitEventType eventType, Long siteId,

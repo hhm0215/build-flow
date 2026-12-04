@@ -99,7 +99,9 @@ class TaxOutboxIntegrationTest {
     @Test
     void registrationAndPaymentKeepEnvelopeAndRecordKey() throws Exception {
         long id = taxService.create(createRequest()).getId();
-        OutboxEvent registered = outboxRepository.findAll().get(0);
+        OutboxEvent registered = outboxRepository.findAll().stream()
+                .filter(event -> event.getTopic().equals("tax.registered"))
+                .findFirst().orElseThrow();
 
         assertThat(registered.getStatus()).isEqualTo(OutboxStatus.PENDING);
         assertThat(registered.getTopic()).isEqualTo("tax.registered");
@@ -120,7 +122,7 @@ class TaxOutboxIntegrationTest {
         var confirmedJson = objectMapper.readTree(confirmed.getPayloadJson());
         assertThat(confirmedJson.get("eventType").asText()).isEqualTo("TAX_PAYMENT_CONFIRMED");
         assertThat(confirmedJson.get("eventId").asText()).isEqualTo(confirmed.getEventId());
-        assertThat(outboxRepository.count()).isEqualTo(2);
+        assertThat(notificationOutboxCount()).isEqualTo(2);
     }
 
     @Test
@@ -134,7 +136,22 @@ class TaxOutboxIntegrationTest {
         taxService.delete(id);
 
         assertThat(taxRepository.existsById(id)).isFalse();
-        assertThat(outboxRepository.count()).isEqualTo(1);
+        assertThat(notificationOutboxCount()).isEqualTo(1);
+        // 현장 매출 손익: 생성(1)·수정(2)·삭제(3) revision이 같은 record key로 순서대로 쌓인다
+        var sales = outboxRepository.findAll().stream()
+                .filter(event -> event.getTopic().startsWith("tax.sales."))
+                .sorted(java.util.Comparator.comparing(OutboxEvent::getCreatedAt))
+                .toList();
+        assertThat(sales).extracting(OutboxEvent::getTopic)
+                .containsExactlyInAnyOrder("tax.sales.registered", "tax.sales.updated", "tax.sales.deleted");
+        assertThat(sales).allSatisfy(event -> assertThat(event.getRecordKey()).isEqualTo(String.valueOf(id)));
+        assertThat(sales.stream().map(event -> {
+            try {
+                return objectMapper.readTree(event.getPayloadJson()).get("payload").get("revision").asLong();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }).sorted().toList()).containsExactly(1L, 2L, 3L);
     }
 
     @Test
@@ -180,7 +197,7 @@ class TaxOutboxIntegrationTest {
         TaxInvoice unchanged = taxRepository.findById(id).orElseThrow();
         assertThat(unchanged.getTotalAmount()).isEqualByComparingTo("110.00");
         assertThat(unchanged.getCounterparty()).isEqualTo("거래처");
-        assertThat(outboxRepository.count()).isEqualTo(1);
+        assertThat(notificationOutboxCount()).isEqualTo(1);
     }
 
     @Test
@@ -189,7 +206,7 @@ class TaxOutboxIntegrationTest {
         var payment = paymentService.record(id, paymentRecordRequest("110.00"));
         paymentService.cancel(id, payment.getId(), null);
         long paymentsBefore = paymentRepository.count();
-        long outboxBefore = outboxRepository.count();
+        long outboxBefore = notificationOutboxCount();
         assertThat(paymentsBefore).isEqualTo(1);
         doThrow(new BusinessException(ErrorCode.SITE_ARCHIVED_DOCUMENT_LOCKED))
                 .when(siteReferenceValidator).recheckNotArchivedBeforeCommit(7L);
@@ -201,7 +218,7 @@ class TaxOutboxIntegrationTest {
         assertThat(taxRepository.existsById(id)).isTrue();
         assertThat(paymentRepository.count()).isEqualTo(paymentsBefore);
         assertThat(paymentRepository.findById(payment.getId()).orElseThrow().isCanceled()).isTrue();
-        assertThat(outboxRepository.count()).isEqualTo(outboxBefore);
+        assertThat(notificationOutboxCount()).isEqualTo(outboxBefore);
     }
 
     @Test
@@ -236,7 +253,7 @@ class TaxOutboxIntegrationTest {
         assertThat(unchanged.getTaxAmount()).isEqualByComparingTo("10.00");
         assertThat(unchanged.getTotalAmount()).isEqualByComparingTo("110.00");
         assertThat(unchanged.getCounterparty()).isEqualTo("거래처");
-        assertThat(outboxRepository.count()).isEqualTo(1);
+        assertThat(notificationOutboxCount()).isEqualTo(1);
     }
 
     @Test
@@ -251,7 +268,7 @@ class TaxOutboxIntegrationTest {
         assertThat(created.getTaxAmount()).isEqualByComparingTo("0.01");
         assertThat(created.getTotalAmount()).isEqualByComparingTo("9999999999999.99");
         assertThat(taxRepository.count()).isEqualTo(1);
-        assertThat(outboxRepository.count()).isEqualTo(1);
+        assertThat(notificationOutboxCount()).isEqualTo(1);
     }
 
     @Test
@@ -272,7 +289,7 @@ class TaxOutboxIntegrationTest {
         assertThat(unchanged.isPaymentConfirmed()).isTrue();
         assertThat(unchanged.getTotalAmount()).isEqualByComparingTo("110.00");
         assertThat(unchanged.getCounterparty()).isEqualTo("거래처");
-        assertThat(outboxRepository.count()).isEqualTo(2);
+        assertThat(notificationOutboxCount()).isEqualTo(2);
     }
 
     @Test
@@ -290,7 +307,7 @@ class TaxOutboxIntegrationTest {
         TaxInvoice unchanged = taxRepository.findById(id).orElseThrow();
         assertThat(unchanged.isPaymentConfirmed()).isTrue();
         assertThat(unchanged.getTotalAmount()).isEqualByComparingTo("110.00");
-        assertThat(outboxRepository.count()).isEqualTo(2);
+        assertThat(notificationOutboxCount()).isEqualTo(2);
     }
 
     @Test
@@ -308,7 +325,7 @@ class TaxOutboxIntegrationTest {
         assertThat(unchanged.getType()).isEqualTo(TaxInvoiceType.PURCHASE);
         assertThat(unchanged.isPaymentConfirmed()).isFalse();
         assertThat(unchanged.getPaymentDate()).isNull();
-        assertThat(outboxRepository.count()).isEqualTo(1);
+        assertThat(notificationOutboxCount()).isEqualTo(1);
     }
 
     @Test
@@ -347,7 +364,7 @@ class TaxOutboxIntegrationTest {
             TaxInvoice unchanged = taxRepository.findById(id).orElseThrow();
             assertThat(unchanged.isPaymentConfirmed()).isTrue();
             assertThat(unchanged.getTotalAmount()).isEqualByComparingTo("110.00");
-            assertThat(outboxRepository.count()).isEqualTo(2);
+            assertThat(notificationOutboxCount()).isEqualTo(2);
         } finally {
             releaseLock.countDown();
             executor.shutdownNow();
@@ -400,7 +417,7 @@ class TaxOutboxIntegrationTest {
             assertThat(futures.get(0).get(10, TimeUnit.SECONDS)
                     ^ futures.get(1).get(10, TimeUnit.SECONDS)).isTrue();
             assertThat(taxRepository.findById(id).orElseThrow().isPaymentConfirmed()).isTrue();
-            assertThat(outboxRepository.count()).isEqualTo(2);
+            assertThat(notificationOutboxCount()).isEqualTo(2);
         } finally {
             start.countDown();
             executor.shutdownNow();
@@ -409,7 +426,10 @@ class TaxOutboxIntegrationTest {
 
     @Test
     void retryAndLeaseRecoveryKeepOriginalPayloadAndRejectStaleTokens() {
-        taxService.create(createRequest());
+        // 매입 계산서는 알림 이벤트 1건만 남겨 재시도·임대 회수 순서를 한 이벤트로 검증한다
+        TaxInvoiceCreateRequest request = createRequest();
+        ReflectionTestUtils.setField(request, "type", TaxInvoiceType.PURCHASE);
+        taxService.create(request);
         LocalDateTime now = LocalDateTime.now().plusSeconds(1);
         OutboxClaim first = claimService.claimNext(now).orElseThrow();
         assertThat(claimService.claimNext(now.plusSeconds(1))).isEmpty();
@@ -432,6 +452,13 @@ class TaxOutboxIntegrationTest {
         assertThat(claimService.markSent(recovered, now.plusSeconds(64))).isTrue();
         assertThat(outboxRepository.findById(first.eventId()).orElseThrow().getStatus())
                 .isEqualTo(OutboxStatus.SENT);
+    }
+
+    /** 알림용 이벤트(tax.registered·tax.payment.confirmed)만 센다. 현장 매출 손익 이벤트는 따로 검증한다. */
+    private long notificationOutboxCount() {
+        return outboxRepository.findAll().stream()
+                .filter(event -> !event.getTopic().startsWith("tax.sales."))
+                .count();
     }
 
     private TaxInvoiceCreateRequest createRequest() {

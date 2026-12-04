@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import axiosInstance from './axiosInstance'
+import { DASHBOARD_KEY } from './dashboard.api'
+import { SITES_KEY } from './sites.api'
 import {
   TAXES_KEY, useCancelTaxPayment, useConfirmPayment, useDeleteTax, useRecordTaxPayment, useUpdateTax,
 } from './taxes.api'
@@ -29,10 +31,12 @@ describe('useConfirmPayment', () => {
 })
 
 describe('tax mutations', () => {
-  it('update는 siteId 없는 정확한 PUT body를 보내고 tax prefix를 무효화한다', async () => {
+  it('update는 siteId 없는 정확한 PUT body를 보내고 tax prefix와 매출 기반 손익을 무효화한다', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 300_000 } } })
     queryClient.setQueryData(TAXES_KEY.list(), [])
     queryClient.setQueryData(TAXES_KEY.outstanding(3), { outstandingAmount: 0 })
+    queryClient.setQueryData(DASHBOARD_KEY.stats, { totalSalesAmount: 0 })
+    queryClient.setQueryData(SITES_KEY.profit(3), { siteId: 3, totalSalesAmount: 0 })
     const put = vi.spyOn(axiosInstance, 'put').mockResolvedValue({ data: { data: { id: 7, siteId: 3 } } })
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -52,12 +56,16 @@ describe('tax mutations', () => {
     })
     expect(queryClient.getQueryState(TAXES_KEY.list())?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(TAXES_KEY.outstanding(3))?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(DASHBOARD_KEY.stats)?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(SITES_KEY.profit(3))?.isInvalidated).toBe(true)
   })
 
-  it('delete는 siteId를 URL이나 body에 보내지 않고 tax prefix를 무효화한다', async () => {
+  it('delete는 siteId를 URL이나 body에 보내지 않고 tax prefix와 매출 기반 손익을 무효화한다', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 300_000 } } })
     queryClient.setQueryData(TAXES_KEY.list(), [])
     queryClient.setQueryData(TAXES_KEY.outstanding(3), { outstandingAmount: 0 })
+    queryClient.setQueryData(DASHBOARD_KEY.stats, { totalSalesAmount: 0 })
+    queryClient.setQueryData(SITES_KEY.profit(3), { siteId: 3, totalSalesAmount: 0 })
     const remove = vi.spyOn(axiosInstance, 'delete').mockResolvedValue({})
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -69,6 +77,8 @@ describe('tax mutations', () => {
     expect(remove).toHaveBeenCalledWith('/taxes/7')
     expect(queryClient.getQueryState(TAXES_KEY.list())?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(TAXES_KEY.outstanding(3))?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(DASHBOARD_KEY.stats)?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(SITES_KEY.profit(3))?.isInvalidated).toBe(true)
   })
 })
 

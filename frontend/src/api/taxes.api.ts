@@ -5,6 +5,8 @@ import {
   TaxPayment, TaxPaymentCancelRequest, TaxPaymentCreateRequest,
 } from '../types'
 import { PURCHASES_KEY } from './purchases.api'
+import { SITES_KEY } from './sites.api'
+import { DASHBOARD_KEY } from './dashboard.api'
 
 export const TAXES_KEY = {
   all: ['taxes'] as const,
@@ -69,11 +71,18 @@ const fetchOutstanding = async (siteId?: number) => {
   return res.data.data
 }
 
-/** 매입 계산서 생성·수정·삭제는 매입 증빙 대조 요약도 바꾼다. */
-async function invalidateTaxAndEvidence(queryClient: ReturnType<typeof useQueryClient>) {
+/**
+ * 매입 계산서 생성·수정·삭제는 매입 증빙 대조 요약도 바꾼다.
+ * 매출 계산서 공급가액이 현장 매출이므로 대시보드 손익과 해당 현장 손익도 다음 진입 때 다시 읽게 만든다.
+ */
+async function invalidateTaxAndEvidence(queryClient: ReturnType<typeof useQueryClient>, siteId?: number | null) {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: TAXES_KEY.all }),
     queryClient.invalidateQueries({ queryKey: PURCHASES_KEY.evidenceSummaryAll }),
+    queryClient.invalidateQueries({ queryKey: DASHBOARD_KEY.all, refetchType: 'none' }),
+    siteId != null
+      ? queryClient.invalidateQueries({ queryKey: SITES_KEY.profit(siteId), refetchType: 'none' })
+      : Promise.resolve(),
   ])
 }
 
@@ -88,7 +97,7 @@ export function useCreateTax() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: createTax,
-    onSuccess: () => invalidateTaxAndEvidence(queryClient),
+    onSuccess: (invoice) => invalidateTaxAndEvidence(queryClient, invoice?.siteId),
   })
 }
 
@@ -96,7 +105,7 @@ export function useUpdateTax() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: updateTax,
-    onSuccess: () => invalidateTaxAndEvidence(queryClient),
+    onSuccess: (invoice) => invalidateTaxAndEvidence(queryClient, invoice?.siteId),
   })
 }
 
@@ -104,7 +113,7 @@ export function useDeleteTax() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: deleteTax,
-    onSuccess: () => invalidateTaxAndEvidence(queryClient),
+    onSuccess: (_data, variables) => invalidateTaxAndEvidence(queryClient, variables.siteId),
   })
 }
 

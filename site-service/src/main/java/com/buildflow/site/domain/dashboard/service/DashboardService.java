@@ -71,6 +71,7 @@ public class DashboardService {
                             .siteName(site.getSiteName())
                             .status(site.getStatus().name())
                             .estimateAmount(profit != null ? profit.getTotalEstimateAmount() : BigDecimal.ZERO)
+                            .salesAmount(profit != null ? profit.getTotalSalesAmount() : BigDecimal.ZERO)
                             .purchaseAmount(profit != null ? profit.getTotalPurchaseAmount() : BigDecimal.ZERO)
                             .margin(profit != null ? profit.getMargin() : BigDecimal.ZERO)
                             .marginRate(profit != null ? profit.getMarginRate() : BigDecimal.ZERO)
@@ -78,31 +79,46 @@ public class DashboardService {
                 })
                 .toList();
 
-        // 수주 전(BIDDING) 현장의 견적은 계약 전 금액이라 전체 손익 합계에 넣지 않는다. 현장별 목록에는 그대로 보인다.
+        // 수주 전(BIDDING) 현장의 금액은 계약 전이라 전체 손익 합계에 넣지 않는다. 현장별 목록에는 그대로 보인다.
+        // 매출은 매출 세금계산서 기준이며, 마진 합계·평균 마진율은 계산서·매입이 모두 있는 현장만으로 계산한다.
         Set<Long> biddingSiteIds = sites.stream()
                 .filter(site -> site.getStatus() == SiteStatus.BIDDING)
                 .map(Site::getId)
                 .collect(Collectors.toSet());
+        BigDecimal totalSales = BigDecimal.ZERO;
+        BigDecimal totalMargin = BigDecimal.ZERO;
+        BigDecimal evaluatedSales = BigDecimal.ZERO;
+        int invoicedSiteCount = 0;
         for (SiteProfit profit : profits) {
             if (biddingSiteIds.contains(profit.getSiteId())) {
                 continue;
             }
             totalEstimate = totalEstimate.add(profit.getTotalEstimateAmount());
             totalPurchase = totalPurchase.add(profit.getTotalPurchaseAmount());
+            if (profit.getTotalSalesAmount().signum() > 0) {
+                invoicedSiteCount++;
+                totalSales = totalSales.add(profit.getTotalSalesAmount());
+                // 매입 0원 현장은 마진율 100%로 부풀리므로 마진 합계에서 뺀다(화면·AI 요약과 같은 기준)
+                if (profit.getTotalPurchaseAmount().signum() > 0) {
+                    evaluatedSales = evaluatedSales.add(profit.getTotalSalesAmount());
+                    totalMargin = totalMargin.add(profit.getTotalSalesAmount().subtract(profit.getTotalPurchaseAmount()));
+                }
+            }
         }
 
-        BigDecimal totalMargin = totalEstimate.subtract(totalPurchase);
         BigDecimal averageMarginRate = BigDecimal.ZERO;
-        if (totalEstimate.compareTo(BigDecimal.ZERO) > 0) {
+        if (evaluatedSales.compareTo(BigDecimal.ZERO) > 0) {
             averageMarginRate = totalMargin
                     .multiply(BigDecimal.valueOf(100))
-                    .divide(totalEstimate, 2, RoundingMode.HALF_UP);
+                    .divide(evaluatedSales, 2, RoundingMode.HALF_UP);
         }
 
         return DashboardStatsResponse.builder()
                 .totalSites(sites.size())
                 .sitesByStatus(sitesByStatus)
                 .totalEstimateAmount(totalEstimate)
+                .totalSalesAmount(totalSales)
+                .invoicedSiteCount(invoicedSiteCount)
                 .totalPurchaseAmount(totalPurchase)
                 .totalMargin(totalMargin)
                 .averageMarginRate(averageMarginRate)
@@ -113,7 +129,7 @@ public class DashboardService {
     public DashboardSummaryResponse getSummary() {
         // AI 요약 사실은 항상 기본 집계(보관 현장 제외)에서 만든다.
         DashboardSummaryFacts facts = DashboardSummaryFacts.from(getStats(false));
-        // 견적·매입이 하나도 없으면 모델을 부르지 않는다(빈 현장을 손실로 오판하는 환각 방지).
+        // 매출 계산서·매입이 하나도 없으면 모델을 부르지 않는다(빈 현장을 손실로 오판하는 환각 방지).
         String summary = facts.hasData() ? guardedSummary(facts) : facts.noDataMessage();
 
         return DashboardSummaryResponse.builder()

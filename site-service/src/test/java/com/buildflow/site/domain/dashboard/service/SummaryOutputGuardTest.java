@@ -18,17 +18,17 @@ class SummaryOutputGuardTest {
         BigDecimal p = new BigDecimal(purchase);
         return SiteProfitSummary.builder()
                 .siteName(name).status(status)
-                .estimateAmount(e).purchaseAmount(p)
+                .estimateAmount(e).salesAmount(e).purchaseAmount(p)
                 .margin(e.subtract(p)).marginRate(new BigDecimal(rate))
                 .build();
     }
 
-    /** 정상 1 + 적자 1 + 견적 미등록 1. 합계 11,000,000 / 8,200,000 / 2,800,000원, 25.45%. */
+    /** 정상 1 + 적자 1 + 매출 계산서 미발행 1. 합계 11,000,000 / 8,200,000 / 2,800,000원, 25.45%. */
     private static DashboardSummaryFacts mixedFacts() {
         return DashboardSummaryFacts.from(DashboardStatsResponse.builder()
                 .totalSites(3)
                 .sitesByStatus(Map.of("IN_PROGRESS", 2, "SETTLING", 1))
-                .totalEstimateAmount(new BigDecimal("11000000"))
+                .totalEstimateAmount(new BigDecimal("11000000")).totalSalesAmount(new BigDecimal("11000000"))
                 .totalPurchaseAmount(new BigDecimal("8200000"))
                 .totalMargin(new BigDecimal("2800000"))
                 .averageMarginRate(new BigDecimal("25.45"))
@@ -44,15 +44,15 @@ class SummaryOutputGuardTest {
             전체 현장은 3개입니다(시공 중 2개, 정산 중 1개).
 
             ### 2. 손익
-            합계 견적 11,000,000원, 매입 8,200,000원, 마진 2,800,000원, 마진율 25.45%입니다.
+            합계 매출 11,000,000원, 매입 8,200,000원, 마진 2,800,000원, 마진율 25.45%입니다.
             Tower A동 (시공 중)은 마진율 30.00%로 정상입니다.
 
             ### 3. 주의 현장
             - 적자현장 (정산 중): 적자 (마진 200,000원 손실, 마진율 -20.00%)
 
             ### 4. 다음 할 일
-            - 적자현장: 매입 내역과 추가공사 견적 누락 여부 확인
-            - [QA] 빈 현장: 견적 등록
+            - 적자현장: 매입 내역과 매출 세금계산서 누락 여부 확인
+            - [QA] 빈 현장: 매출 세금계산서 연결
             AI 요약은 기준 10% 미만을 저마진으로 봅니다.
             """;
 
@@ -73,7 +73,7 @@ class SummaryOutputGuardTest {
     void 한자나_베트남어_글자가_섞여도_걸린다() {
         assertThat(SummaryOutputGuard.violations(GOOD.replace("정상입니다", "正常입니다"), mixedFacts()))
                 .containsExactly(SummaryOutputGuard.FOREIGN_SCRIPT);
-        assertThat(SummaryOutputGuard.violations(GOOD.replace("견적 등록", "ước정 등록"), mixedFacts()))
+        assertThat(SummaryOutputGuard.violations(GOOD.replace("세금계산서 연결", "ước산서 연결"), mixedFacts()))
                 .containsExactly(SummaryOutputGuard.FOREIGN_SCRIPT);
     }
 
@@ -81,7 +81,7 @@ class SummaryOutputGuardTest {
     void 사실_목록에_없는_현장명이_나오면_걸린다() {
         DashboardSummaryFacts facts = mixedFacts();
 
-        assertThat(SummaryOutputGuard.violations(GOOD + "\n- 가짜현장: 견적 등록", facts))
+        assertThat(SummaryOutputGuard.violations(GOOD + "\n- 가짜현장: 매출 세금계산서 연결", facts))
                 .containsExactly(SummaryOutputGuard.UNKNOWN_SITE);
         assertThat(SummaryOutputGuard.violations(GOOD.replace("Tower A동 (시공 중)", "한강빌딩 (시공 중)"), facts))
                 .containsExactly(SummaryOutputGuard.UNKNOWN_SITE);
@@ -140,7 +140,7 @@ class SummaryOutputGuardTest {
         return DashboardSummaryFacts.from(DashboardStatsResponse.builder()
                 .totalSites(2)
                 .sitesByStatus(Map.of("IN_PROGRESS", 2))
-                .totalEstimateAmount(new BigDecimal("13000000"))
+                .totalEstimateAmount(new BigDecimal("13000000")).totalSalesAmount(new BigDecimal("13000000"))
                 .totalPurchaseAmount(new BigDecimal("6000000"))
                 .totalMargin(new BigDecimal("7000000"))
                 .averageMarginRate(new BigDecimal("53.85"))

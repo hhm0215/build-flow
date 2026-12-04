@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { Estimate, Purchase } from '../types'
+import type { Estimate } from '../types'
 import {
   additionsOfChain,
   compareEstimatesByDateDesc,
   formatDocumentDate,
-  calculateDocumentProfit,
   estimateChain,
   estimateSupersededByConfirming,
   estimateTitleFromFileName,
@@ -47,23 +46,6 @@ describe('견적 수정 체인', () => {
     expect(additionsOfChain(estimates, chain).map((e) => e.id)).toEqual([4])
     expect(estimateSupersededByConfirming(estimates, estimates[2])?.id).toBe(2)
     expect(estimateSupersededByConfirming(estimates, estimates[3])).toBeNull()
-  })
-})
-
-describe('calculateDocumentProfit', () => {
-  it('비동기 손익 집계 대신 최신 확정 견적·매입 목록으로 금액을 계산한다', () => {
-    const estimates = [
-      { status: 'DRAFT', totalAmount: 900000 },
-      { status: 'CONFIRMED', totalAmount: 200000 },
-    ] as Estimate[]
-    const purchases = [{ totalAmount: 50000 }] as Purchase[]
-
-    expect(calculateDocumentProfit(estimates, purchases)).toEqual({
-      totalEstimateAmount: 200000,
-      totalPurchaseAmount: 50000,
-      margin: 150000,
-      marginRate: 75,
-    })
   })
 })
 

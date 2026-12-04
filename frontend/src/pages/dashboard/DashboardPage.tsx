@@ -21,11 +21,14 @@ import { summarizeUnassigned } from '../../utils/purchase'
 import type { SiteProfitSummary } from '../../types'
 import { siteCountCaption } from '../../utils/siteStatus'
 import {
-  NEEDS_PURCHASE_LABEL,
   NO_PURCHASE_LABEL,
+  NO_SALES_LABEL,
   evaluateMargin,
   evaluationBasisCaption,
+  evaluationExclusionCaption,
+  evaluationPendingCaption,
   hasPurchaseInput,
+  siteSalesMargin,
 } from '../../utils/marginEvaluation'
 
 // ── Helpers ──────────────────────────────────────
@@ -206,6 +209,8 @@ function StatCard({ title, value, change, changeType, note, icon: Icon, accentCo
 
 export function buildStatCards(stats: {
   sitesByStatus: Record<string, number>
+  totalSalesAmount: number
+  invoicedSiteCount: number
   totalEstimateAmount: number
   totalPurchaseAmount: number
   totalMargin: number
@@ -214,13 +219,17 @@ export function buildStatCards(stats: {
   siteProfits?: SiteProfitSummary[]
 }): Omit<StatCardProps, 'index'>[] {
   const inProgress = stats.sitesByStatus['IN_PROGRESS'] || 0
-  // 매입 0원 현장은 견적액이 그대로 마진처럼 보이므로 흑자·마진율 판정에서 빼고, 매입이 입력된 현장만으로 계산한다.
+  // 매출은 매출 세금계산서 공급가액만 쓴다. 계산서 미발행 현장과 매입 0원 현장은 흑자·마진율 판정에서 빼고,
+  // 계산서·매입이 모두 입력된 현장만으로 다시 계산한다.
   const evaluation = evaluateMargin(stats.siteProfits ?? [])
   const evaluated = evaluation.evaluatedSiteCount > 0 && evaluation.marginRate !== null
-  // 현장·견적이 하나도 없으면 안내 문구도 의미가 없으므로 비운다.
-  const hasAnyData = stats.totalSites > 0 && (stats.totalEstimateAmount > 0 || stats.totalPurchaseAmount > 0)
-  const pendingNote = hasAnyData ? NEEDS_PURCHASE_LABEL : ''
-  const basisNote = evaluated ? evaluationBasisCaption(evaluation) : pendingNote
+  // 현장·계산서·견적·매입이 하나도 없으면 안내 문구도 의미가 없으므로 비운다.
+  const hasAnyData = stats.totalSites > 0
+    && (stats.totalSalesAmount > 0 || stats.totalPurchaseAmount > 0 || stats.totalEstimateAmount > 0)
+  const pendingNote = hasAnyData ? evaluationPendingCaption(evaluation) : ''
+  const basisNote = evaluated
+    ? [evaluationBasisCaption(evaluation), evaluationExclusionCaption(evaluation)].filter(Boolean).join(' · ')
+    : pendingNote
 
   return [
     {
@@ -232,17 +241,20 @@ export function buildStatCards(stats: {
       accentColor: '#3b82f6',
     },
     {
-      title: '총 매출 (견적)',
-      value: `\u20A9${formatAmount(stats.totalEstimateAmount)}`,
-      change: `${stats.totalSites}개 현장 합산`,
+      title: '총 매출 (세금계산서)',
+      value: `\u20A9${formatAmount(stats.totalSalesAmount)}`,
+      change: `계산서 발행 ${stats.invoicedSiteCount}개 현장 합산`,
       changeType: 'neutral',
+      // 견적 합계는 매출이 아니라 참고값으로만 보여준다.
+      note: stats.totalEstimateAmount > 0 ? `견적 합계 \u20A9${formatAmount(stats.totalEstimateAmount)} 참고` : undefined,
       icon: DollarSign,
       accentColor: '#22c55e',
     },
     {
       title: '총 매입',
       value: `\u20A9${formatAmount(stats.totalPurchaseAmount)}`,
-      change: `매출 대비 ${stats.totalEstimateAmount > 0 ? ((stats.totalPurchaseAmount / stats.totalEstimateAmount) * 100).toFixed(0) : 0}%`,
+      // 계산서 없는 현장의 매입까지 계산서 매출로 나누면 비율이 부풀므로, 계산서·매입이 모두 있는 현장끼리 비교한다.
+      change: `매출 대비 ${evaluation.salesAmount > 0 ? `${((evaluation.purchaseAmount / evaluation.salesAmount) * 100).toFixed(0)}%` : '-'}`,
       changeType: 'neutral',
       icon: ShoppingCart,
       accentColor: '#f59e0b',
@@ -394,7 +406,7 @@ export default function DashboardPage() {
             <table className="bf-list-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                  {['현장명', '상태', '견적액', '매입액', '마진', '마진율'].map((h) => (
+                  {['현장명', '상태', '매출(계산서)', '매입액', '마진', '마진율', '견적(참고)'].map((h) => (
                     <th key={h} style={{
                       padding: '10px 16px',
                       textAlign: h === '현장명' || h === '상태' ? 'left' : 'right',
@@ -412,6 +424,10 @@ export default function DashboardPage() {
                   const statusColor = STATUS_COLOR[site.status] || '#6b7280'
                   const statusLabel = STATUS_LABEL[site.status] || site.status
                   const purchased = hasPurchaseInput(site.purchaseAmount)
+                  // 매출 계산서가 없으면 null — 마진 대신 '계산서 미발행'을 보여준다.
+                  const profit = siteSalesMargin(site.salesAmount, site.purchaseAmount)
+                  const evaluated = profit !== null && purchased
+                  const pendingLabel = profit === null ? NO_SALES_LABEL : NO_PURCHASE_LABEL
 
                   return (
                     <motion.tr
@@ -443,8 +459,8 @@ export default function DashboardPage() {
                           {statusLabel}
                         </span>
                       </td>
-                      <td style={{ padding: '13px 16px', fontSize: 13, color: 'var(--text-secondary)', textAlign: 'right' }}>
-                        {formatAmountTable(site.estimateAmount)}
+                      <td style={{ padding: '13px 16px', fontSize: 13, color: profit ? 'var(--text-secondary)' : 'var(--text-muted)', textAlign: 'right' }}>
+                        {profit ? formatAmountTable(site.salesAmount) : '-'}
                       </td>
                       <td style={{ padding: '13px 16px', fontSize: 13, color: 'var(--text-secondary)', textAlign: 'right' }}>
                         {formatAmountTable(site.purchaseAmount)}
@@ -452,20 +468,20 @@ export default function DashboardPage() {
                       <td style={{
                         padding: '13px 16px',
                         fontSize: 13,
-                        color: !purchased ? 'var(--text-muted)' : site.margin >= 0 ? 'var(--success)' : 'var(--danger)',
+                        color: !evaluated ? 'var(--text-muted)' : profit.margin >= 0 ? 'var(--success)' : 'var(--danger)',
                         fontWeight: 600,
                         textAlign: 'right',
                       }}>
-                        {formatAmountTable(site.margin)}
+                        {profit ? formatAmountTable(profit.margin) : '-'}
                       </td>
                       <td style={{
                         padding: '13px 16px',
                         fontSize: 13,
-                        color: site.marginRate >= 20 ? 'var(--success)' : site.marginRate >= 0 ? 'var(--text-muted)' : 'var(--danger)',
+                        color: !evaluated ? 'var(--text-muted)' : profit.marginRate >= 20 ? 'var(--success)' : profit.marginRate >= 0 ? 'var(--text-muted)' : 'var(--danger)',
                         fontWeight: 600,
                         textAlign: 'right',
                       }}>
-                        {purchased ? `${site.marginRate.toFixed(1)}%` : (
+                        {evaluated ? `${profit.marginRate.toFixed(1)}%` : (
                           <span style={{
                             display: 'inline-block',
                             fontSize: 11,
@@ -477,9 +493,12 @@ export default function DashboardPage() {
                             border: '1px solid rgba(161,161,170,0.3)',
                             whiteSpace: 'nowrap',
                           }}>
-                            {NO_PURCHASE_LABEL}
+                            {pendingLabel}
                           </span>
                         )}
+                      </td>
+                      <td style={{ padding: '13px 16px', fontSize: 12, color: 'var(--text-muted)', textAlign: 'right' }}>
+                        {formatAmountTable(site.estimateAmount)}
                       </td>
                     </motion.tr>
                   )

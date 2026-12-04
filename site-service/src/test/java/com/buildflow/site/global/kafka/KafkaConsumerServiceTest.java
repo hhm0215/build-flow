@@ -97,6 +97,32 @@ class KafkaConsumerServiceTest {
                         "{\"purchaseId\":3,\"siteId\":2,\"revision\":1,\"totalAmount\":40}")));
     }
 
+    @Test
+    void 매출_세금계산서_이벤트는_계산서_id_현장_revision_공급가액을_넘긴다() {
+        consumer.consumeTaxSalesRegistered(message("TAX_SALES_REGISTERED",
+                "{\"taxInvoiceId\":5,\"siteId\":2,\"revision\":1,\"salesAmount\":1000.5}"));
+        consumer.consumeTaxSalesUpdated(message("TAX_SALES_UPDATED",
+                "{\"taxInvoiceId\":5,\"siteId\":2,\"revision\":2,\"salesAmount\":0}"));
+        consumer.consumeTaxSalesDeleted(message("TAX_SALES_DELETED",
+                "{\"taxInvoiceId\":5,\"siteId\":2,\"revision\":3,\"salesAmount\":1200}"));
+
+        verify(profitService).applySalesEvent(EVENT_ID, ProfitEventType.TAX_SALES_REGISTERED,
+                5L, 2L, 1L, new BigDecimal("1000.5"));
+        verify(profitService).applySalesEvent(EVENT_ID, ProfitEventType.TAX_SALES_UPDATED,
+                5L, 2L, 2L, new BigDecimal("0"));
+        verify(profitService).applySalesEvent(EVENT_ID, ProfitEventType.TAX_SALES_DELETED,
+                5L, 2L, 3L, new BigDecimal("1200"));
+    }
+
+    @Test
+    void 매출_이벤트_유형이_토픽과_다르거나_계산서_id가_없으면_실패시킨다() {
+        assertThrows(IllegalArgumentException.class, () -> consumer.consumeTaxSalesRegistered(
+                message("TAX_SALES_UPDATED", "{\"taxInvoiceId\":5,\"siteId\":2,\"revision\":2,\"salesAmount\":1}")));
+        assertThrows(IllegalArgumentException.class, () -> consumer.consumeTaxSalesUpdated(
+                message("TAX_SALES_UPDATED", "{\"siteId\":2,\"revision\":2,\"salesAmount\":1}")));
+        verifyNoInteractions(profitService);
+    }
+
     private String message(String type, String payload) {
         return "{\"eventId\":\"" + EVENT_ID + "\",\"eventType\":\"" + type
                 + "\",\"payload\":" + payload + "}";

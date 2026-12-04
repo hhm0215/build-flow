@@ -24,6 +24,8 @@ if ($ContainerName -cnotmatch '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$') { throw 'Une
 
 $siteTopics = @('estimate.parsed', 'estimate.deleted', 'purchase.registered', 'purchase.updated', 'purchase.deleted')
 $notificationTopics = $siteTopics + @('tax.registered', 'tax.payment.confirmed', 'warranty.expiring')
+# 2026-12-04: site revenue = SALES tax invoice supply amounts (tax-service -> site-service only).
+$salesTopics = @('tax.sales.registered', 'tax.sales.updated', 'tax.sales.deleted')
 $outboxSchemas = @('estimate', 'purchase', 'tax', 'notification')
 
 function ConvertTo-SqlList { param([string[]]$Values) return (($Values | ForEach-Object { "'$_'" }) -join ',') }
@@ -43,22 +45,28 @@ foreach ($schema in @('estimate', 'purchase')) {
     $queries.Add("SELECT 'UNSENT', '$schema', o.event_id, o.topic, $(Get-SiteIdExpression -Alias 'o') FROM buildflow_$schema.outbox_events o WHERE o.status IN ('PENDING','CLAIMED') ORDER BY o.created_at, o.event_id")
     $queries.Add("SELECT 'UNCONSUMED', 'site', '$schema', o.event_id, o.topic, $(Get-SiteIdExpression -Alias 'o') FROM buildflow_$schema.outbox_events o LEFT JOIN buildflow_site.processed_profit_events p ON p.event_id = o.event_id WHERE o.status = 'SENT' AND o.topic IN ($(ConvertTo-SqlList $siteTopics)) AND p.event_id IS NULL ORDER BY o.sent_at, o.event_id")
 }
+$queries.Add("SELECT 'UNSENT', 'tax', o.event_id, o.topic, $(Get-SiteIdExpression -Alias 'o') FROM buildflow_tax.outbox_events o WHERE o.status IN ('PENDING','CLAIMED') AND o.topic IN ($(ConvertTo-SqlList $salesTopics)) ORDER BY o.created_at, o.event_id")
+$queries.Add("SELECT 'UNCONSUMED', 'site', 'tax', o.event_id, o.topic, $(Get-SiteIdExpression -Alias 'o') FROM buildflow_tax.outbox_events o LEFT JOIN buildflow_site.processed_profit_events p ON p.event_id = o.event_id WHERE o.status = 'SENT' AND o.topic IN ($(ConvertTo-SqlList $salesTopics)) AND p.event_id IS NULL ORDER BY o.sent_at, o.event_id")
 foreach ($schema in $outboxSchemas) {
     $queries.Add("SELECT 'UNCONSUMED', 'notification', '$schema', o.event_id, o.topic, $(Get-SiteIdExpression -Alias 'o') FROM buildflow_$schema.outbox_events o LEFT JOIN buildflow_notification.processed_notification_events p ON p.event_id = o.event_id WHERE o.status = 'SENT' AND o.topic IN ($(ConvertTo-SqlList $notificationTopics)) AND p.event_id IS NULL ORDER BY o.sent_at, o.event_id")
 }
 $queries.Add(@"
 SELECT 'PROFIT', s.site_id, sp.site_id IS NOT NULL,
        COALESCE(sp.total_estimate_amount, 0), COALESCE(e.amount, 0),
-       COALESCE(sp.total_purchase_amount, 0), COALESCE(pu.amount, 0), COALESCE(sp.margin, 0)
+       COALESCE(sp.total_purchase_amount, 0), COALESCE(pu.amount, 0), COALESCE(sp.margin, 0),
+       COALESCE(sp.total_sales_amount, 0), COALESCE(sa.amount, 0)
   FROM (SELECT site_id FROM buildflow_site.site_profits
         UNION SELECT site_id FROM buildflow_estimate.estimates WHERE status = 'CONFIRMED'
-        UNION SELECT site_id FROM buildflow_purchase.purchases) s
+        UNION SELECT site_id FROM buildflow_purchase.purchases WHERE site_id IS NOT NULL
+        UNION SELECT site_id FROM buildflow_tax.tax_invoices WHERE type = 'SALES') s
   LEFT JOIN buildflow_site.site_profits sp ON sp.site_id = s.site_id
   LEFT JOIN (SELECT site_id, SUM(total_amount) amount FROM buildflow_estimate.estimates WHERE status = 'CONFIRMED' GROUP BY site_id) e ON e.site_id = s.site_id
   LEFT JOIN (SELECT site_id, SUM(total_amount) amount FROM buildflow_purchase.purchases GROUP BY site_id) pu ON pu.site_id = s.site_id
+  LEFT JOIN (SELECT site_id, SUM(supply_amount) amount FROM buildflow_tax.tax_invoices WHERE type = 'SALES' GROUP BY site_id) sa ON sa.site_id = s.site_id
  WHERE COALESCE(sp.total_estimate_amount, 0) <> COALESCE(e.amount, 0)
     OR COALESCE(sp.total_purchase_amount, 0) <> COALESCE(pu.amount, 0)
-    OR COALESCE(sp.margin, 0) <> COALESCE(sp.total_estimate_amount, 0) - COALESCE(sp.total_purchase_amount, 0)
+    OR COALESCE(sp.total_sales_amount, 0) <> COALESCE(sa.amount, 0)
+    OR COALESCE(sp.margin, 0) <> COALESCE(sp.total_sales_amount, 0) - COALESCE(sp.total_purchase_amount, 0)
  ORDER BY s.site_id
 "@)
 $queries.Add(@"
@@ -77,6 +85,26 @@ SELECT 'PROJECTION', pp.purchase_id, pp.site_id, 'ORPHAN'
   FROM buildflow_site.purchase_profit_projections pp
   LEFT JOIN buildflow_purchase.purchases p ON p.id = pp.purchase_id
  WHERE pp.deleted = 0 AND p.id IS NULL
+ ORDER BY 2
+"@)
+
+$queries.Add(@"
+SELECT 'PROJECTION', t.id, t.site_id,
+       CASE WHEN sp.tax_invoice_id IS NULL THEN 'SALES_MISSING'
+            WHEN sp.deleted = 1 THEN 'SALES_MARKED_DELETED'
+            WHEN sp.site_id <> t.site_id THEN 'SALES_SITE'
+            WHEN sp.last_revision <> t.event_revision THEN 'SALES_REVISION'
+            ELSE 'SALES_AMOUNT' END
+  FROM buildflow_tax.tax_invoices t
+  LEFT JOIN buildflow_site.sales_profit_projections sp ON sp.tax_invoice_id = t.id
+ WHERE t.type = 'SALES'
+   AND (sp.tax_invoice_id IS NULL OR sp.deleted = 1 OR sp.site_id <> t.site_id
+        OR sp.last_revision <> t.event_revision OR sp.current_amount <> t.supply_amount)
+UNION ALL
+SELECT 'PROJECTION', sp.tax_invoice_id, sp.site_id, 'SALES_ORPHAN'
+  FROM buildflow_site.sales_profit_projections sp
+  LEFT JOIN buildflow_tax.tax_invoices t ON t.id = sp.tax_invoice_id
+ WHERE sp.deleted = 0 AND sp.current_amount > 0 AND (t.id IS NULL OR t.type <> 'SALES')
  ORDER BY 2
 "@)
 
@@ -100,6 +128,7 @@ foreach ($line in $lines) {
                 siteId = [long]$f[1]; profitRow = ($f[2] -eq '1')
                 estimateActual = [decimal]$f[3]; estimateExpected = [decimal]$f[4]
                 purchaseActual = [decimal]$f[5]; purchaseExpected = [decimal]$f[6]; margin = [decimal]$f[7]
+                salesActual = [decimal]$f[8]; salesExpected = [decimal]$f[9]
             }
         }
         'PROJECTION' { $projection += [pscustomobject]@{ purchaseId = [long]$f[1]; siteId = [long]$f[2]; reason = $f[3] } }
@@ -159,8 +188,8 @@ else {
     Write-Host "[PROFIT] sites whose site_profits/projections differ from sources: $($siteFindings.Count)"
     foreach ($item in $siteFindings) {
         $p = $item.profit
-        $detail = if ($null -ne $p) { "estimate $($p.estimateActual)/source $($p.estimateExpected), purchase $($p.purchaseActual)/source $($p.purchaseExpected), profitRow=$($p.profitRow)" } else { 'site_profits totals match' }
-        $proj = if ($item.projections.Count -gt 0) { ' / projection: ' + (($item.projections | ForEach-Object { "purchase $($_.purchaseId)=$($_.reason)" }) -join ', ') } else { '' }
+        $detail = if ($null -ne $p) { "sales $($p.salesActual)/source $($p.salesExpected), purchase $($p.purchaseActual)/source $($p.purchaseExpected), estimate(ref) $($p.estimateActual)/source $($p.estimateExpected), profitRow=$($p.profitRow)" } else { 'site_profits totals match' }
+        $proj = if ($item.projections.Count -gt 0) { ' / projection: ' + (($item.projections | ForEach-Object { $kind = if ($_.reason -like 'SALES_*') { 'tax invoice' } else { 'purchase' }; "$kind $($_.purchaseId)=$($_.reason)" }) -join ', ') } else { '' }
         Write-Host "       site=$($item.siteId) [$($item.classification)] $detail$proj"
         foreach ($c in $item.requeueCandidates) { Write-Host "         requeue candidate $($c.source) $($c.topic) eventId=$($c.eventId)" }
     }

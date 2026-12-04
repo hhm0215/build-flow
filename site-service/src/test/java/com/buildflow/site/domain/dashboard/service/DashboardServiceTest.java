@@ -47,11 +47,62 @@ class DashboardServiceTest {
         return site;
     }
 
-    private static SiteProfit profit(long siteId, String estimate, String purchase) {
+    /** 매출(세금계산서)과 참고용 견적을 같은 금액으로 둔 현장 손익. */
+    private static SiteProfit profit(long siteId, String sales, String purchase) {
+        SiteProfit profit = SiteProfit.builder().siteId(siteId).build();
+        profit.addEstimateAmount(new BigDecimal(sales));
+        profit.adjustSalesAmount(new BigDecimal(sales));
+        profit.adjustPurchaseAmount(new BigDecimal(purchase));
+        return profit;
+    }
+
+    private static SiteProfit estimateOnly(long siteId, String estimate, String purchase) {
         SiteProfit profit = SiteProfit.builder().siteId(siteId).build();
         profit.addEstimateAmount(new BigDecimal(estimate));
         profit.adjustPurchaseAmount(new BigDecimal(purchase));
         return profit;
+    }
+
+    @Test
+    void 매출은_세금계산서_기준이고_계산서_없는_현장은_마진_합계에서_빠진다() {
+        when(sites.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(
+                site(2, "견적만현장", SiteStatus.IN_PROGRESS),
+                site(1, "계산서현장", SiteStatus.IN_PROGRESS)));
+        when(profits.findBySiteIdIn(any())).thenReturn(List.of(
+                estimateOnly(2, "5000", "1000"),
+                profit(1, "2000", "1500")));
+
+        DashboardStatsResponse stats = service.getStats();
+
+        assertThat(stats.getTotalSalesAmount()).isEqualByComparingTo("2000");
+        assertThat(stats.getInvoicedSiteCount()).isEqualTo(1);
+        assertThat(stats.getTotalEstimateAmount()).isEqualByComparingTo("7000");
+        assertThat(stats.getTotalPurchaseAmount()).isEqualByComparingTo("2500");
+        assertThat(stats.getTotalMargin()).isEqualByComparingTo("500");
+        assertThat(stats.getAverageMarginRate()).isEqualByComparingTo("25.00");
+        SiteProfitSummary estimateOnlySite = stats.getSiteProfits().get(0);
+        assertThat(estimateOnlySite.getSiteName()).isEqualTo("견적만현장");
+        assertThat(estimateOnlySite.getSalesAmount()).isEqualByComparingTo("0");
+        assertThat(estimateOnlySite.getEstimateAmount()).isEqualByComparingTo("5000");
+        assertThat(estimateOnlySite.getMargin()).isEqualByComparingTo("-1000");
+        assertThat(estimateOnlySite.getMarginRate()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void 매입_0원인_계산서_현장은_매출에는_넣고_마진_합계에서는_뺀다() {
+        when(sites.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(
+                site(2, "매입미입력", SiteStatus.IN_PROGRESS),
+                site(1, "정상현장", SiteStatus.IN_PROGRESS)));
+        when(profits.findBySiteIdIn(any())).thenReturn(List.of(
+                profit(2, "3000", "0"),
+                profit(1, "1000", "600")));
+
+        DashboardStatsResponse stats = service.getStats();
+
+        assertThat(stats.getTotalSalesAmount()).isEqualByComparingTo("4000");
+        assertThat(stats.getInvoicedSiteCount()).isEqualTo(2);
+        assertThat(stats.getTotalMargin()).isEqualByComparingTo("400");
+        assertThat(stats.getAverageMarginRate()).isEqualByComparingTo("40.00");
     }
 
     @Test
@@ -71,7 +122,9 @@ class DashboardServiceTest {
         assertThat(stats.getTotalEstimateAmount()).isEqualByComparingTo("4000");
         assertThat(stats.getTotalPurchaseAmount()).isEqualByComparingTo("3900");
         assertThat(stats.getTotalMargin()).isEqualByComparingTo("100");
-        // 단순 평균((40 + -10) / 2 = 15)이 아니라 총마진/총견적 = 2.50
+        assertThat(stats.getTotalSalesAmount()).isEqualByComparingTo("4000");
+        assertThat(stats.getInvoicedSiteCount()).isEqualTo(2);
+        // 단순 평균((40 + -10) / 2 = 15)이 아니라 총마진/총매출 = 2.50
         assertThat(stats.getAverageMarginRate()).isEqualByComparingTo("2.50");
         assertThat(stats.getSiteProfits()).extracting(SiteProfitSummary::getSiteName)
                 .containsExactly("C현장", "B현장", "A현장");
@@ -102,7 +155,7 @@ class DashboardServiceTest {
     }
 
     @Test
-    void 현장이_없거나_견적이_0이면_마진율은_0이다() {
+    void 현장이_없거나_매출_계산서가_없으면_마진_합계와_마진율은_0이다() {
         when(sites.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
         when(profits.findBySiteIdIn(any())).thenReturn(List.of());
 
@@ -117,7 +170,9 @@ class DashboardServiceTest {
 
         DashboardStatsResponse loss = service.getStats();
 
-        assertThat(loss.getTotalMargin()).isEqualByComparingTo("-500");
+        // 매출 계산서가 없는 현장의 매입은 손실처럼 보이므로 마진 합계에 넣지 않는다
+        assertThat(loss.getTotalMargin()).isEqualByComparingTo("0");
+        assertThat(loss.getTotalPurchaseAmount()).isEqualByComparingTo("500");
         assertThat(loss.getAverageMarginRate()).isEqualByComparingTo("0");
     }
 
@@ -134,7 +189,7 @@ class DashboardServiceTest {
     }
 
     @Test
-    void 견적_매입이_없는_현장만_있으면_모델을_부르지_않고_손실로_말하지_않는다() {
+    void 매출_계산서_매입이_없는_현장만_있으면_모델을_부르지_않고_손실로_말하지_않는다() {
         when(sites.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(site(1, "[QA] AI 요약 현장", SiteStatus.IN_PROGRESS)));
         when(profits.findBySiteIdIn(any())).thenReturn(List.of());
 
@@ -160,7 +215,7 @@ class DashboardServiceTest {
         verify(ollama).generateSummary(captor.capture());
         DashboardSummaryFacts facts = captor.getValue();
         assertThat(facts.warningSites()).containsExactly("적자현장 (시공 중): 적자 (마진 -200원, 마진율 -20.00%)");
-        assertThat(facts.noEstimateSites()).containsExactly("빈현장 (시공 중): 견적·매입 미등록");
+        assertThat(facts.noSalesSites()).containsExactly("빈현장 (시공 중): 매출 계산서·매입 미등록");
     }
 
     @Test
@@ -174,7 +229,7 @@ class DashboardServiceTest {
         assertThat(summary.getSummary())
                 .startsWith("### 1. 전체 현황")
                 .contains("- 적자현장 (시공 중): 적자 (마진 -200원, 마진율 -20.00%)")
-                .contains("- 적자현장: 매입 내역과 추가공사 견적 누락 여부 확인")
+                .contains("- 적자현장: 매입 내역과 매출 세금계산서 누락 여부 확인")
                 .doesNotContain("argin")
                 .doesNotContain("조치할 일은 없습니다");
     }
@@ -192,8 +247,8 @@ class DashboardServiceTest {
 
         assertThat(summary)
                 .startsWith("### 1. 전체 현황")
-                .contains("- 합계(수주 전 제외): 견적 4,000원, 매입 600원")
-                .contains("- 마진(매입 입력 현장 1개 기준): 견적 1,000원, 매입 600원, 마진 400원, 마진율 40.00%")
+                .contains("- 합계(수주 전 제외): 매출(세금계산서) 4,000원, 매입 600원")
+                .contains("- 마진(매출 계산서·매입 입력 현장 1개 기준): 매출 1,000원, 매입 600원, 마진 400원, 마진율 40.00%")
                 .contains("- 매입 미입력 1개 현장은 마진율 계산에서 제외")
                 .contains("- 매입 입력 필요(1개)")
                 .doesNotContain("70.00%")

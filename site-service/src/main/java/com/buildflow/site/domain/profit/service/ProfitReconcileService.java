@@ -75,6 +75,10 @@ public class ProfitReconcileService {
         SiteProfit current = siteProfitRepository.findBySiteId(siteId).orElse(null);
         SiteProfit expected = SiteProfit.builder().siteId(siteId).build();   // 저장하지 않는 계산용
         expected.overwriteTotals(estimate.confirmedTotalAmount(), purchase.totalAmount());
+        if (current != null) {
+            // 매출(세금계산서)은 이 재계산의 원천이 아니므로 현재 값을 그대로 두고 마진만 같은 공식으로 비교한다
+            expected.adjustSalesAmount(current.getTotalSalesAmount());
+        }
         Totals before = Totals.of(current == null ? SiteProfit.builder().siteId(siteId).build() : current);
         Totals source = Totals.of(expected);
 

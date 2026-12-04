@@ -4,6 +4,7 @@ import com.buildflow.tax.domain.taxinvoice.dto.*;
 import com.buildflow.tax.domain.taxinvoice.entity.TaxInvoice;
 import com.buildflow.tax.domain.taxinvoice.entity.TaxInvoiceType;
 import com.buildflow.tax.domain.taxinvoice.event.TaxInvoiceRegisteredPayload;
+import com.buildflow.tax.domain.taxinvoice.event.TaxSalesProfitPayload;
 import com.buildflow.tax.domain.taxinvoice.repository.TaxInvoiceRepository;
 import com.buildflow.tax.global.exception.BusinessException;
 import com.buildflow.tax.global.exception.ErrorCode;
@@ -52,6 +53,10 @@ public class TaxInvoiceService {
                         .counterparty(saved.getCounterparty())
                         .build()
         );
+        if (saved.isSales()) {
+            kafkaProducerService.sendSalesRegistered(salesPayload(saved, saved.getEventRevision(),
+                    saved.getSupplyAmount()));
+        }
         taxInvoiceRepository.flush();
         // 첫 검증 후 저장 사이에 현장이 보관됐으면 세금계산서·outbox 이벤트를 함께 롤백한다
         siteReferenceValidator.recheckBeforeCommit(saved.getSiteId());
@@ -89,6 +94,7 @@ public class TaxInvoiceService {
         if (taxInvoice.getType() == TaxInvoiceType.PURCHASE && request.getType() != TaxInvoiceType.PURCHASE) {
             purchaseEvidenceGuard.requireNoLinkedPurchases(taxInvoice.getId());
         }
+        boolean wasSales = taxInvoice.isSales();
         taxInvoice.update(
                 request.getType(),
                 request.getSupplyAmount(),
@@ -97,6 +103,12 @@ public class TaxInvoiceService {
                 request.getIssueDate(),
                 request.getMemo()
         );
+        long revision = taxInvoice.nextEventRevision();
+        if (wasSales || taxInvoice.isSales()) {
+            // 매입으로 바뀐 계산서는 매출 0으로 알린다. 매입→매입 수정은 손익 매출과 무관해 발행하지 않는다.
+            kafkaProducerService.sendSalesUpdated(salesPayload(taxInvoice, revision,
+                    taxInvoice.isSales() ? taxInvoice.getSupplyAmount() : BigDecimal.ZERO));
+        }
         taxInvoiceRepository.flush();
         // 첫 검사 직후 현장이 보관됐으면 수정을 커밋 전에 롤백한다 (ADR-021 보관 현장 문서 잠금)
         siteReferenceValidator.recheckNotArchivedBeforeCommit(taxInvoice.getSiteId());
@@ -118,11 +130,24 @@ public class TaxInvoiceService {
         if (taxInvoice.getType() == TaxInvoiceType.PURCHASE) {
             purchaseEvidenceGuard.requireNoLinkedPurchases(taxInvoice.getId());
         }
+        if (taxInvoice.isSales()) {
+            kafkaProducerService.sendSalesDeleted(salesPayload(taxInvoice, taxInvoice.nextEventRevision(),
+                    taxInvoice.getSupplyAmount()));
+        }
         taxPaymentService.deleteLedger(taxInvoice.getId());
         taxInvoiceRepository.delete(taxInvoice);
         taxInvoiceRepository.flush();
         // 입금 원장·계산서 삭제가 flush된 뒤 재확인해, 그 사이 보관됐으면 둘 다 롤백한다
         siteReferenceValidator.recheckNotArchivedBeforeCommit(taxInvoice.getSiteId());
+    }
+
+    private TaxSalesProfitPayload salesPayload(TaxInvoice invoice, long revision, BigDecimal salesAmount) {
+        return TaxSalesProfitPayload.builder()
+                .taxInvoiceId(invoice.getId())
+                .siteId(invoice.getSiteId())
+                .revision(revision)
+                .salesAmount(salesAmount)
+                .build();
     }
 
     /** 미수금 = Σ(공급가+세액) − Σ(유효 입금). 잔액이 남은 매출 계산서만 미수 건으로 센다. */
