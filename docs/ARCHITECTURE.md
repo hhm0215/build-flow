@@ -72,6 +72,7 @@
 | purchase.updated | purchase-service | site-service · notification-service | 증가한 revision의 전체 상태 → projection 교체 + 알림 |
 | purchase.deleted | purchase-service | site-service · notification-service | 증가한 revision의 삭제 상태 → tombstone 보존 + 알림 |
 | tax.registered | tax-service | notification-service | 세금계산서 등록 → 알림 (미수금은 tax-service DB에서 직접 계산) |
+| tax.sales.registered · tax.sales.updated · tax.sales.deleted | tax-service | site-service | 매출 세금계산서 revision별 전체 상태(`taxInvoiceId`, `siteId`, `revision`, `salesAmount`=공급가액, 매입으로 바뀌면 0) → 현장 매출 projection(2026-12-04, 현장 매출 = 매출 계산서 공급가액). 도입 전 계산서는 tax-service 기동 시 1회 보충 발행 |
 | tax.payment.confirmed | tax-service | notification-service | 유효 입금 합계가 총액에 도달해 완료될 때 1회 → 알림 (분할 입금 건별 이벤트 없음, 미수금은 tax-service DB에서 직접 계산) |
 | warranty.expiring | notification-service | notification-service | 하자보증 만료 임박 → 인앱 알림 (스케줄러 매일 09:00, cooldown 7일) |
 
