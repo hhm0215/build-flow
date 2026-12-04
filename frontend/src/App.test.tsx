@@ -53,3 +53,38 @@ describe('App 라우트 — 없는 주소', () => {
     expect(screen.queryByText('페이지를 찾을 수 없습니다')).not.toBeInTheDocument()
   })
 })
+
+describe('App 라우트 — 공개 소개 페이지', () => {
+  it('로그인 전 첫 주소는 소개 페이지이고 관리자 로그인 버튼으로 로그인 화면에 간다', () => {
+    renderApp('/')
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('견적부터 보증까지')
+    fireEvent.click(screen.getAllByRole('button', { name: /관리자 로그인/ })[0])
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/login')
+    expect(screen.getByText('로그인 화면')).toBeInTheDocument()
+  })
+
+  it('로그인 상태면 첫 주소는 지금처럼 대시보드로 간다', async () => {
+    useAuthStore.setState({ accessToken: 'a', refreshToken: 'r', sessionId: 's', isAuthenticated: true })
+    renderApp('/')
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/dashboard')
+    expect(await screen.findByText('대시보드 본문')).toBeInTheDocument()
+  })
+
+  it('로그인 상태에서 사용 안내를 열면 대시보드로 들어가는 버튼을 보인다', () => {
+    useAuthStore.setState({ accessToken: 'a', refreshToken: 'r', sessionId: 's', isAuthenticated: true })
+    renderApp('/guide')
+
+    fireEvent.click(screen.getAllByRole('button', { name: /대시보드로 들어가기/ })[0])
+    expect(screen.getByTestId('location')).toHaveTextContent('/dashboard')
+  })
+
+  it('업무 화면은 여전히 로그인이 필요하다', () => {
+    renderApp('/estimates')
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/login')
+  })
+})
+

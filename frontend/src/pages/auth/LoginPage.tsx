@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Form, Input, Button } from 'antd'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'motion/react'
 import { Zap, UserCog, Lock, ArrowRight, AlertCircle, FlaskConical, ShieldAlert } from 'lucide-react'
 import { useAuthStore } from '../../stores/authStore'
@@ -234,6 +234,9 @@ export default function LoginPage() {
             </Form.Item>
           </Form>
         </motion.div>
+        <div style={{ textAlign: 'center', marginTop: 4 }}>
+          <Link to="/" style={{ fontSize: 13, color: 'var(--text-secondary)' }}>← 서비스 소개로 돌아가기</Link>
+        </div>
       </motion.div>
     </div>
   )

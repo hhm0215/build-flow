@@ -5,6 +5,10 @@
 
 ## 현재 브랜치·PR: 실행 시 `git status --short --branch`와 열린 GitHub PR을 실측 (문서에 HEAD를 고정하지 않음)
 
+## 완료된 작업 — 공개 소개 페이지·관리자 로그인 진입 (2026-12-04)
+
+- 사용자 요청: 전체 기능 온보딩 페이지 + "관리자 로그인" 버튼으로 진입(포트폴리오 겸용). `/` 로그인 전 소개(흐름·기능·처음 쓰는 법·기술 구성, 정적 문구만), 로그인 후 `/dashboard`, `/guide`·사이드바 "사용 안내", 로그인 화면 소개로 돌아가기. 프론트 test 377/377·lint·build PASS, 로컬 preview 스크린샷 확인.
+
 ## 완료된 작업 — 견적 화면에서 현장 바로 만들기·자동 연결 (2026-12-04)
 
 - 사용자 지적(12-04): 견적마다 현장을 먼저 따로 만들어야 하는 규칙은 사용자가 정한 적 없음(04-08 최초 구현 때 에이전트가 정함). 사용자 선택 1안.
@@ -1189,15 +1193,15 @@
 | estimate.parsed | estimate-service | site-service | ✅ 발행+소비 구현 |
 | purchase.registered | purchase-service | site-service | ✅ 발행+소비 구현 |
 
-## 다음 세션 진입점 (2026-12-03 갱신)
+## 다음 세션 진입점 (2026-12-04 갱신)
 
-**Git 상태**: `main`은 PR #323 병합 `58ed87d`(견적서 엑셀 동기화 #319~#321 포함). `develop`과 main 동기화 후 기록 PR만 앞섬. PR 병합은 `scripts/agents/merge_pr.py <번호> --wait`로만. 작업은 `origin/develop` 기준 기능 브랜치→`develop` PR(CI·SHA 대조 후 병합)로 진행한다. main 병합은 CI만 돌고 VPS 자동 배포는 없다(배포는 에이전트 판단, 12-02 위임).
+**Git 상태**: `main`은 PR #326 병합 `04b903d`(견적 화면 현장 바로 만들기 #325 포함). `develop`과 main 동기화 후 기록 PR만 앞섬. PR 병합은 `scripts/agents/merge_pr.py <번호> --wait`로만. 작업은 `origin/develop` 기준 기능 브랜치→`develop` PR(CI·SHA 대조 후 병합)로 진행한다. main 병합은 CI만 돌고 VPS 자동 배포는 없다(배포는 에이전트 판단, 12-02 위임).
 
 **작업 PC(2026-12-02~ Mac)**: `export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home` 필요(시스템 java 없음). Node 25. RAM 16GB에 다른 에이전트가 함께 돌아 Docker 전체 스택은 여유 확인 후. VPS는 `ssh buildflow-vps`.
 
 **로컬 실데이터**: (Windows 시절) `bf-audit` 폴더·`.local/local-gateway-port.yml` override로 기동했다. Mac에는 그 폴더·override가 없고 Docker 볼륨이 `build-flow_*`·`buildflow_*` 두 벌이라 실데이터 위치를 기동 전 확인한다. 적재 도구 `scripts/import/`, 백업·ledger는 저장소 밖 `Documents/Dev/build-flow-backups/`.
 
-**VPS 상태**: 2026-12-03 배포 EXIT 0 — `ff91f94→58ed87d`(엑셀 동기화, Flyway V4 품목 사이즈·비고·V5 양식 이력; 배포 전 백업 격리 복원 23개 테이블 행 수 일치). 16개 Up, 공개 / 200·무인증 API 401. 되돌리기: `sudo buildflow-release rollback ff91f94f5f38be30cde92950edd9d140cb1d9412`. 견적서 양식은 서버별 보관이라 운영 화면에서 "견적서 양식"으로 1회 등록해야 엑셀 내려받기가 된다. Claude 키는 사용자가 12-03 root 스크립트로 넣음(운영 사진 판독 실사용 확인은 사용자). 사진 판독은 VPS에 Ollama 비전 모델이 없어 Claude 키가 있어야 동작 — root로 `sudo bash /opt/buildflow/scripts/vps/root/set_claude_key.sh` 1회(사용자). Caddy 컨테이너는 래퍼가 재생성하지 않아 #265 HSTS·중복 헤더 제거 Caddyfile 변경은 Caddy 재적재(root) 전까지 미반영. 운영 DB 실데이터 입력은 여전히 보류(로컬 개발 DB만).
+**VPS 상태**: 2026-12-04 배포 EXIT 0 — `58ed87d→04b903d`(견적 화면 현장 바로 만들기, 프론트만; 배포 전 백업 격리 복원 24개 테이블 행 수 일치). 그 전 12-03 `ff91f94→58ed87d`(엑셀 동기화, Flyway V4·V5). 16개 Up, 공개 / 200·무인증 API 401. 되돌리기: `sudo buildflow-release rollback 58ed87dddc6872f60628a39e09639308cb98669e`. 견적서 양식은 서버별 보관이라 운영 화면에서 "견적서 양식"으로 1회 등록해야 엑셀 내려받기가 된다. Claude 키는 사용자가 12-03 root 스크립트로 넣음(운영 사진 판독 실사용 확인은 사용자). 사진 판독은 VPS에 Ollama 비전 모델이 없어 Claude 키가 있어야 동작 — root로 `sudo bash /opt/buildflow/scripts/vps/root/set_claude_key.sh` 1회(사용자). Caddy 컨테이너는 래퍼가 재생성하지 않아 #265 HSTS·중복 헤더 제거 Caddyfile 변경은 Caddy 재적재(root) 전까지 미반영. 운영 DB 실데이터 입력은 여전히 보류(로컬 개발 DB만).
 
 **다음 작업**: `.claude/BACKLOG.md`. 실데이터 입력 전 게이트(실제 운영 백업 외부 복원, 운영 DDL 대조, 롤백 훈련, 보안 게이트)는 VPS 재연동(2026-12-01)으로 다시 진행 가능하나 백업 외부 반출·`schema` 래퍼 재설치는 root가 필요하다. 진행률 69/100(2026-11-04 채점).
 

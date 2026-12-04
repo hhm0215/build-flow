@@ -4,6 +4,7 @@ import { Spin } from 'antd'
 import MainLayout from './layouts/MainLayout'
 import NotFoundState from './components/NotFoundState'
 import LoginPage from './pages/auth/LoginPage'
+import OnboardingPage from './pages/onboarding/OnboardingPage'
 import { useAuthStore } from './stores/authStore'
 
 // 로그인·레이아웃은 첫 화면이라 즉시 로드하고, 업무 페이지는 이동할 때 청크를 받는다
@@ -29,6 +30,12 @@ function Page({ children }: { children: React.ReactNode }) {
   return <Suspense fallback={<PageFallback />}>{children}</Suspense>
 }
 
+/** 첫 주소: 로그인 전에는 공개 소개 페이지, 로그인 후에는 지금처럼 대시보드로 바로 간다. */
+function HomeRoute() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+  return isAuthenticated ? <Navigate to="/dashboard" replace /> : <OnboardingPage />
+}
+
 function PrivateRoute({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />
@@ -38,15 +45,16 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/" element={<HomeRoute />} />
+      {/* 로그인 상태에서도 소개·사용 안내를 다시 볼 수 있는 주소 */}
+      <Route path="/guide" element={<OnboardingPage />} />
       <Route
-        path="/"
         element={
           <PrivateRoute>
             <MainLayout />
           </PrivateRoute>
         }
       >
-        <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<Page><DashboardPage /></Page>} />
         <Route path="sites" element={<Page><SiteListPage /></Page>} />
         <Route path="sites/:id" element={<Page><SiteDetailPage /></Page>} />
