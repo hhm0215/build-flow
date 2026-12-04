@@ -382,6 +382,22 @@ button {
   .bf-item-row > .bf-item-size { grid-column: span 3; }
   .bf-item-row > :first-child { grid-column: 1 / -1; }
 
+  /* 상단 버튼 여러 개: 2열로 나눠 글자가 한 글자씩 꺾이지 않게, 주 버튼(마지막)은 한 줄 전체 */
+  .bf-header-actions { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bf-header-actions > * { justify-content: center; white-space: nowrap; }
+  .bf-header-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+  /* 목록 표: 휴대폰에서는 처리 열 고정을 풀어 제목·금액이 먼저 보이게 하고, 처리 버튼은 한 줄로 두어 옆으로 밀어 본다 */
+  .bf-list-table--sticky th:last-child,
+  .bf-list-table--sticky td:last-child {
+    position: static;
+    box-shadow: none;
+  }
+  .bf-list-table td:last-child > div { flex-wrap: nowrap !important; }
+
+  /* 필터 바: '필터' 제목은 위 한 줄, 입력은 아래 전체 폭 */
+  .bf-filter-bar > :first-child { flex-basis: 100%; }
+
   /* 필터 바: 입력을 한 줄에 하나씩 */
   .bf-filter-fields { flex-direction: column; align-items: stretch !important; }
   .bf-filter-fields > *,

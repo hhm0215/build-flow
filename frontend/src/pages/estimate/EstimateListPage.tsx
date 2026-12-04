@@ -308,7 +308,7 @@ export default function EstimateListPage() {
         title="견적서"
         description="공내역서 AI 파싱 및 견적서 관리"
         action={
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="bf-header-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
