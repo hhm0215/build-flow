@@ -5,6 +5,10 @@
 
 ## 현재 브랜치·PR: 실행 시 `git status --short --branch`와 열린 GitHub PR을 실측 (문서에 HEAD를 고정하지 않음)
 
+## 완료된 작업 — 휴대폰 화면 배치 수정·로컬 Tailscale 접속 (2026-12-04)
+
+- 사용자가 휴대폰(Tailscale)으로 로컬 사이트 확인. 로컬 frontend만 Mac Tailscale 주소에 추가 바인딩(`.local/tailnet-frontend.yml`, 저장소 밖). 390px 점검: 견적 상단 버튼 세로 꺾임·목록 처리 열 고정이 금액 가림·필터 제목 열 낭비 → 767px 이하 CSS 수정. test 377/377·lint·build PASS.
+
 ## 완료된 작업 — 공개 소개 페이지·관리자 로그인 진입 (2026-12-04)
 
 - 사용자 요청: 전체 기능 온보딩 페이지 + "관리자 로그인" 버튼으로 진입(포트폴리오 겸용). `/` 로그인 전 소개(흐름·기능·처음 쓰는 법·기술 구성, 정적 문구만), 로그인 후 `/dashboard`, `/guide`·사이드바 "사용 안내", 로그인 화면 소개로 돌아가기. 프론트 test 377/377·lint·build PASS, 로컬 preview 스크린샷 확인.
