@@ -190,3 +190,24 @@ class CheckpointSafetyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DockerStackTest(unittest.TestCase):
+    def test_compose_command_keeps_every_file_relative_to_repo(self):
+        repo = str(Path("/tmp/bf").resolve())
+        cmd = workspace.compose_command("build-flow", [repo + "/docker-compose.yml", repo + "/.local/tailnet-frontend.yml", "/elsewhere/x.yml"], repo)
+        self.assertEqual(cmd, "docker compose -p build-flow -f docker-compose.yml -f .local/tailnet-frontend.yml -f /elsewhere/x.yml")
+
+    def test_docker_stacks_groups_by_project_and_ignores_plain_containers(self):
+        out = ("buildflow-mysql\tUp 2 days\tbuild-flow\t/r/a.yml,/r/b.yml\n"
+               "buildflow-site\tUp 3 hours\tbuild-flow\t/r/a.yml,/r/b.yml\n"
+               "other\tUp 1 hour\t\t\n")
+        with patch.object(workspace, "run", return_value=out):
+            stacks = workspace.docker_stacks()
+        self.assertEqual(list(stacks), ["build-flow"])
+        self.assertEqual(len(stacks["build-flow"]["containers"]), 2)
+        self.assertEqual(stacks["build-flow"]["files"], ["/r/a.yml", "/r/b.yml"])
+
+    def test_docker_failure_is_unverified_not_empty(self):
+        with patch.object(workspace, "run", side_effect=FileNotFoundError()):
+            self.assertIsNone(workspace.docker_stacks())
