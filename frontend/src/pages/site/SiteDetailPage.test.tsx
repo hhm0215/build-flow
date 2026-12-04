@@ -7,6 +7,7 @@ const query = vi.hoisted(() => ({
   estimatesError: false,
   purchasesError: false,
   taxesError: false,
+  taxesLoading: false,
   warrantiesError: false,
   estimates: [] as unknown[],
   purchases: [] as unknown[],
@@ -40,7 +41,9 @@ vi.mock('../../api/purchases.api', () => ({
   usePurchaseEvidenceSummary: () => ({ data: undefined, isLoading: true, isError: false, refetch: vi.fn() }),
 }))
 vi.mock('../../api/taxes.api', () => ({
-  useTaxes: () => ({ data: query.taxes, isLoading: false, isError: query.taxesError, refetch: query.taxesRefetch }),
+  useTaxes: () => ({
+    data: query.taxesLoading ? undefined : query.taxes, isLoading: query.taxesLoading, isError: query.taxesError, refetch: query.taxesRefetch,
+  }),
 }))
 vi.mock('../../api/warranties.api', () => ({
   useWarranties: () => ({ data: query.warranties, isLoading: false, isError: query.warrantiesError, refetch: query.warrantiesRefetch }),
@@ -61,6 +64,7 @@ beforeEach(() => {
   query.estimatesError = false
   query.purchasesError = false
   query.taxesError = false
+  query.taxesLoading = false
   query.warrantiesError = false
   query.estimates = []
   query.purchases = []
@@ -174,5 +178,78 @@ describe('SiteDetailPage tab add actions', () => {
     renderPage()
     expect(screen.getByRole('button', { name: '견적서 추가' })).toBeDisabled()
     expect(screen.getByText('보관된 현장에는 새 자료를 등록할 수 없습니다. 복원 후 등록하세요.')).toBeInTheDocument()
+  })
+})
+
+describe('SiteDetailPage profit summary', () => {
+  const salesInvoice = {
+    id: 12, siteId: 4, type: 'SALES', supplyAmount: 1000, taxAmount: 100, totalAmount: 1100,
+    counterparty: null, issueDate: '2026-10-19', paymentConfirmed: false, paymentDate: null,
+    paidAmount: 0, remainingAmount: 1100, paymentStatus: 'UNPAID',
+    memo: null, createdAt: '2026-10-19T00:00:00', updatedAt: '2026-10-19T00:00:00',
+  }
+  const purchaseInvoice = {
+    ...salesInvoice, id: 13, type: 'PURCHASE', supplyAmount: 9000, taxAmount: 900, totalAmount: 9900,
+    paidAmount: null, remainingAmount: null, paymentStatus: null,
+  }
+  const populate = () => {
+    query.estimates = [{
+      id: 10, siteId: 4, title: '합성 견적', status: 'CONFIRMED', estimateDate: '2026-10-19', totalAmount: 3000,
+      memo: '', kind: 'ORIGINAL', revisionOfId: null, chainRootId: 10, supersededById: null, items: [],
+      createdAt: '2026-10-19T00:00:00', updatedAt: '2026-10-19T00:00:00',
+    }]
+    query.purchases = [{
+      id: 11, siteId: 4, itemName: '합성 매입', quantity: 1, unitPrice: 800, totalAmount: 800,
+      supplier: null, purchaseDate: '2026-10-19', memo: null, evidenceTaxInvoiceId: null,
+      createdAt: '2026-10-19T00:00:00', updatedAt: '2026-10-19T00:00:00',
+    }]
+    query.taxes = [salesInvoice, purchaseInvoice]
+  }
+
+  it('매출은 매출 계산서 공급가액으로, 마진은 매출 − 매입으로 표시하고 견적 합계는 참고로 둔다', () => {
+    populate()
+    renderPage()
+
+    expect(screen.getByText('매출 (세금계산서 공급가액)')).toBeInTheDocument()
+    expect(screen.queryByText('매출 (견적서 합계)')).not.toBeInTheDocument()
+    expect(screen.getByText('매출 계산서 1건 · 견적 합계 ₩3,000 참고')).toBeInTheDocument()
+    expect(screen.getByText('₩1,000')).toBeInTheDocument()
+    expect(screen.getByText('₩200')).toBeInTheDocument()
+    expect(screen.getByText('마진율 20.0%')).toBeInTheDocument()
+    expect(screen.queryByText('₩2,200')).not.toBeInTheDocument()
+  })
+
+  it('매출 계산서가 없으면 견적·매입 계산서가 있어도 계산서 미발행으로 두고 마진을 산출하지 않는다', () => {
+    populate()
+    query.taxes = [purchaseInvoice]
+    renderPage()
+
+    // 매출 카드 값 + 마진 카드 보조 문구
+    expect(screen.getAllByText('계산서 미발행')).toHaveLength(2)
+    expect(screen.getByText('견적 합계 ₩3,000 참고')).toBeInTheDocument()
+    expect(screen.queryByText('₩-800')).not.toBeInTheDocument()
+    expect(screen.queryByText(/마진율/)).not.toBeInTheDocument()
+  })
+
+  it('세금계산서 조회 중에는 매출·마진을 0원이나 계산서 미발행으로 확정하지 않는다', () => {
+    populate()
+    query.taxesLoading = true
+    renderPage()
+
+    // 매출·마진·미수금 카드
+    expect(screen.getAllByText('불러오는 중')).toHaveLength(3)
+    expect(screen.queryByText('계산서 미발행')).not.toBeInTheDocument()
+    expect(screen.queryByText('마진율 20.0%')).not.toBeInTheDocument()
+    expect(screen.getByText('세금계산서·매입 조회 후 산출')).toBeInTheDocument()
+  })
+
+  it('세금계산서 조회 실패 시 매출·마진을 조회 실패로 표시한다', () => {
+    populate()
+    query.taxesError = true
+    renderPage()
+
+    expect(screen.getAllByText('조회 실패')).toHaveLength(3)
+    expect(screen.getAllByText('세금계산서 조회 상태를 확인하세요')).toHaveLength(2)
+    expect(screen.queryByText('계산서 미발행')).not.toBeInTheDocument()
   })
 })

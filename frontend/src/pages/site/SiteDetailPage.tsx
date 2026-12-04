@@ -34,9 +34,9 @@ import { useTaxes } from '../../api/taxes.api'
 import { useWarranties } from '../../api/warranties.api'
 import type { Site, SiteStatus } from '../../types'
 import { SITE_STATUSES, canTransitionSiteStatus } from '../../utils/siteStatus'
-import { calculateDocumentProfit, compareEstimatesByDateDesc, formatDocumentDate } from '../../utils/estimate'
+import { compareEstimatesByDateDesc, formatDocumentDate } from '../../utils/estimate'
 import { PAYMENT_STATUS_META, paymentStatusOf, remainingOf } from '../../utils/taxPayment'
-import { hasPurchaseInput, siteMarginRateCaption } from '../../utils/marginEvaluation'
+import { NO_SALES_LABEL, calculateSiteProfit, hasPurchaseInput, siteMarginRateCaption } from '../../utils/marginEvaluation'
 import SiteEditModal from './SiteEditModal'
 import ClientEditModal from './ClientEditModal'
 import PurchaseEvidenceSummaryCard from './PurchaseEvidenceSummaryCard'
@@ -296,18 +296,25 @@ export default function SiteDetailPage() {
     (b.issueDate ?? '').localeCompare(a.issueDate ?? ''))
   const sortedWarranties = [...warranties].sort((a, b) => (a.endDate ?? '9999-12-31').localeCompare(b.endDate ?? '9999-12-31'))
 
-  // Kafka 손익 집계는 늦게 도착할 수 있으므로 이 화면은 최신 문서 목록으로 표시한다.
+  // 손익 집계는 늦게 도착할 수 있으므로 이 화면은 최신 문서 목록으로 표시한다.
+  // 매출 = 매출 세금계산서 공급가액 합계. 견적 합계는 참고값으로만 보여준다.
   const {
+    salesInvoiceCount,
+    totalSalesAmount: salesTotal,
     totalEstimateAmount: estimateTotal,
     totalPurchaseAmount: purchaseTotal,
     margin,
-  } = calculateDocumentProfit(estimates, purchases)
+  } = calculateSiteProfit(taxes, purchases, estimates)
   const unpaidTotal = taxes.reduce((sum, t) => sum + remainingOf(t), 0)
   const estimateReady = !estimatesLoading && !estimatesError && !!estimatesData
   const purchaseReady = !purchasesLoading && !purchasesError && !!purchasesData
   const taxReady = !taxesLoading && !taxesError && !!taxesData
+  const profitReady = taxReady && purchaseReady
   const financialValue = (ready: boolean, failed: boolean, amount: number) =>
     ready ? formatCompactKRW(amount) : failed ? '조회 실패' : '불러오는 중'
+  const estimateReference = estimateReady
+    ? `견적 합계 ${formatCompactKRW(estimateTotal)} 참고`
+    : estimatesError ? '견적 합계 조회 실패' : '견적 합계 불러오는 중'
 
   const [tab, setTab] = useState<string>('estimates')
   const [editOpen, setEditOpen] = useState(false)
@@ -405,9 +412,11 @@ export default function SiteDetailPage() {
       <div className="bf-summary-grid">
         <SummaryCard
           icon={FileText}
-          title="매출 (견적서 합계)"
-          value={financialValue(estimateReady, estimatesError, estimateTotal)}
-          description={estimateReady ? `${estimates.length}건의 견적서` : '견적서 조회 상태를 확인하세요'}
+          title="매출 (세금계산서 공급가액)"
+          value={taxReady && salesTotal <= 0 ? NO_SALES_LABEL : financialValue(taxReady, taxesError, salesTotal)}
+          description={taxReady
+            ? (salesInvoiceCount > 0 ? `매출 계산서 ${salesInvoiceCount}건 · ${estimateReference}` : estimateReference)
+            : '세금계산서 조회 상태를 확인하세요'}
           color="#8b5cf6"
         />
         <SummaryCard
@@ -420,11 +429,11 @@ export default function SiteDetailPage() {
         <SummaryCard
           icon={TrendingUp}
           title="마진"
-          value={financialValue(estimateReady && purchaseReady, estimatesError || purchasesError, margin)}
-          description={estimateReady && purchaseReady
-            ? siteMarginRateCaption(estimateTotal, purchaseTotal)
-            : '견적서·매입 조회 후 산출'}
-          color={estimateReady && purchaseReady && margin < 0 ? '#ef4444' : estimateReady && purchaseReady && !hasPurchaseInput(purchaseTotal) ? '#a1a1aa' : '#22c55e'}
+          value={profitReady && margin === null ? '-' : financialValue(profitReady, taxesError || purchasesError, margin ?? 0)}
+          description={profitReady
+            ? siteMarginRateCaption(salesTotal, purchaseTotal)
+            : '세금계산서·매입 조회 후 산출'}
+          color={!profitReady || margin === null || !hasPurchaseInput(purchaseTotal) ? '#a1a1aa' : margin < 0 ? '#ef4444' : '#22c55e'}
         />
         <SummaryCard
           icon={Wallet}

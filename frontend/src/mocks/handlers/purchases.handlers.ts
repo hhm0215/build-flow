@@ -41,6 +41,11 @@ function fail(status: number, error: string) {
   return HttpResponse.json<ApiResponse<null>>({ success: false, data: null, error }, { status })
 }
 
+/** 대시보드·손익 목업 집계용 현재 매입 목록. */
+export function listMockPurchases(): Purchase[] {
+  return purchases
+}
+
 /** tax-service가 매입 계산서 삭제·유형 변경 전에 확인하는 연결 건수(서버의 tax→purchase Feign 조회). */
 export function countMockEvidenceLinks(taxInvoiceId: number): number {
   return purchases.filter((purchase) => purchase.evidenceTaxInvoiceId === taxInvoiceId).length

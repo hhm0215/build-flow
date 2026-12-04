@@ -1,5 +1,6 @@
-import type { Estimate, Purchase } from '../types'
+import type { Estimate } from '../types'
 
+/** 확정 견적 합계. 매출이 아닌 참고값이다(매출은 매출 세금계산서 공급가액 — utils/marginEvaluation). */
 export function sumConfirmedEstimateAmount(estimates: Estimate[]): number {
   return estimates
     .filter((estimate) => estimate.status === 'CONFIRMED')
@@ -55,18 +56,6 @@ export function formatDocumentDate(value?: string | null): string {
 export function estimateSupersededByConfirming(estimates: Estimate[], target: Estimate): Estimate | null {
   return estimateChain(estimates, target)
     .find((estimate) => estimate.id !== target.id && estimate.status === 'CONFIRMED') ?? null
-}
-
-export function calculateDocumentProfit(estimates: Estimate[], purchases: Purchase[]) {
-  const totalEstimateAmount = sumConfirmedEstimateAmount(estimates)
-  const totalPurchaseAmount = purchases.reduce((sum, purchase) => sum + purchase.totalAmount, 0)
-  const margin = totalEstimateAmount - totalPurchaseAmount
-  return {
-    totalEstimateAmount,
-    totalPurchaseAmount,
-    margin,
-    marginRate: totalEstimateAmount > 0 ? (margin / totalEstimateAmount) * 100 : 0,
-  }
 }
 
 // 견적 항목과 합계는 DB DECIMAL(..., 2)에 저장된다. 저장 전 반올림으로

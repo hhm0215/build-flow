@@ -103,8 +103,8 @@ export default function OnboardingPage() {
             transition={{ duration: 0.5, delay: 0.1 }}
             aria-hidden="true"
           >
-            <div className="ob-formula"><span>마진</span> = 견적 합계 − 매입 합계</div>
-            <div className="ob-formula"><span>마진율</span> = 마진 ÷ 견적 합계 × 100</div>
+            <div className="ob-formula"><span>마진</span> = 매출 계산서(공급가액) − 매입 합계</div>
+            <div className="ob-formula"><span>마진율</span> = 마진 ÷ 매출 계산서(공급가액) × 100</div>
             <div className="ob-formula"><span>미수금</span> = 매출 계산서 − 입금 확인</div>
             <p className="ob-hero-note">숫자는 모두 현장 단위로 자동 집계됩니다.</p>
           </motion.div>

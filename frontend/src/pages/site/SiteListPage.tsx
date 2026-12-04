@@ -27,9 +27,9 @@ import { useEstimates } from '../../api/estimates.api'
 import { usePurchases } from '../../api/purchases.api'
 import { useTaxes } from '../../api/taxes.api'
 import { Site, SiteStatus } from '../../types'
-import { compareEstimatesByDateDesc, formatDocumentDate, sumConfirmedEstimateAmount } from '../../utils/estimate'
+import { compareEstimatesByDateDesc, formatDocumentDate } from '../../utils/estimate'
 import { PAYMENT_STATUS_META, paymentStatusOf, remainingOf } from '../../utils/taxPayment'
-import { hasPurchaseInput, siteMarginRateCaption } from '../../utils/marginEvaluation'
+import { NO_SALES_LABEL, calculateSiteProfit, hasPurchaseInput, siteMarginRateCaption } from '../../utils/marginEvaluation'
 import { SITE_STATUSES } from '../../utils/siteStatus'
 import { buildClientFilterOptions, matchesClientFilter } from '../../utils/siteClientFilter'
 import SiteCreateModal from './SiteCreateModal'
@@ -346,13 +346,26 @@ export default function SiteListPage() {
     [taxes, selectedSiteIdResolved],
   )
 
-  const { estimateTotal, purchaseTotal, taxTotal, unpaidTotal } = useMemo(() => {
-    const e = sumConfirmedEstimateAmount(siteEstimates)
-    const p = sitePurchases.reduce((sum, pp) => sum + pp.totalAmount, 0)
+  // 매출 = 선택 현장의 매출 세금계산서 공급가액 합계. 견적 합계는 참고값으로만 보여준다.
+  const { salesInvoiceCount, salesTotal, estimateTotal, purchaseTotal, margin, taxTotal, unpaidTotal } = useMemo(() => {
+    const profit = calculateSiteProfit(siteTaxes, sitePurchases, siteEstimates)
     const t = siteTaxes.reduce((sum, tt) => sum + tt.totalAmount, 0)
     const u = siteTaxes.reduce((sum, tt) => sum + remainingOf(tt), 0)
-    return { estimateTotal: e, purchaseTotal: p, taxTotal: t, unpaidTotal: u }
+    return {
+      salesInvoiceCount: profit.salesInvoiceCount,
+      salesTotal: profit.totalSalesAmount,
+      estimateTotal: profit.totalEstimateAmount,
+      purchaseTotal: profit.totalPurchaseAmount,
+      margin: profit.margin,
+      taxTotal: t,
+      unpaidTotal: u,
+    }
   }, [siteEstimates, sitePurchases, siteTaxes])
+  const profitFailed = taxesFailed || purchasesFailed
+  const profitLoading = taxesLoading || purchasesLoading
+  const estimateReference = estimatesFailed
+    ? '견적 합계 조회 실패'
+    : estimatesLoading ? '견적 합계 불러오는 중' : `견적 합계 ${formatCompactKRW(estimateTotal)} 참고`
 
   return (
     <div>
@@ -669,9 +682,11 @@ export default function SiteListPage() {
                 <div className="bf-summary-grid">
                   <SummaryCard
                     icon={FileText}
-                    title="견적서 합계"
-                    value={estimatesFailed ? '조회 실패' : estimatesLoading ? '불러오는 중' : formatCompactKRW(estimateTotal)}
-                    description={estimatesFailed ? '견적서 목록을 다시 불러오세요' : estimatesLoading ? '조회 중' : `${siteEstimates.length}건의 견적서`}
+                    title="매출 (세금계산서 공급가액)"
+                    value={taxesFailed ? '조회 실패' : taxesLoading ? '불러오는 중' : salesTotal > 0 ? formatCompactKRW(salesTotal) : NO_SALES_LABEL}
+                    description={taxesFailed
+                      ? '세금계산서 목록을 다시 불러오세요'
+                      : taxesLoading ? '조회 중' : salesInvoiceCount > 0 ? `매출 계산서 ${salesInvoiceCount}건 · ${estimateReference}` : estimateReference}
                     color="#8b5cf6"
                   />
                   <SummaryCard
@@ -691,9 +706,9 @@ export default function SiteListPage() {
                   <SummaryCard
                     icon={TrendingUp}
                     title="마진"
-                    value={estimatesFailed || purchasesFailed ? '조회 실패' : estimatesLoading || purchasesLoading ? '불러오는 중' : formatCompactKRW(estimateTotal - purchaseTotal)}
-                    description={estimatesFailed || purchasesFailed ? '견적서·매입 조회 후 산출' : estimatesLoading || purchasesLoading ? '조회 중' : siteMarginRateCaption(estimateTotal, purchaseTotal)}
-                    color={estimatesFailed || purchasesFailed || estimatesLoading || purchasesLoading || !hasPurchaseInput(purchaseTotal) ? '#a1a1aa' : estimateTotal - purchaseTotal >= 0 ? '#22c55e' : '#ef4444'}
+                    value={profitFailed ? '조회 실패' : profitLoading ? '불러오는 중' : margin === null ? '-' : formatCompactKRW(margin)}
+                    description={profitFailed ? '세금계산서·매입 조회 후 산출' : profitLoading ? '조회 중' : siteMarginRateCaption(salesTotal, purchaseTotal)}
+                    color={profitFailed || profitLoading || margin === null || !hasPurchaseInput(purchaseTotal) ? '#a1a1aa' : margin >= 0 ? '#22c55e' : '#ef4444'}
                   />
                 </div>
 
