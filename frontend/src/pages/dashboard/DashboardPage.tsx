@@ -56,6 +56,17 @@ function formatAmount(value: number): string {
   return value.toLocaleString()
 }
 
+/** 공급가액을 원 단위 숫자 합산으로 다시 반올림하지 않도록 센트 정수로 합산한다. */
+export function formatPurchaseTotal(purchases: { totalAmount: number }[]): string {
+  const cents = purchases.reduce((sum, { totalAmount }) => {
+    const [whole, fraction] = totalAmount.toFixed(2).split('.')
+    return sum + BigInt(whole) * 100n + BigInt(fraction)
+  }, 0n)
+  const whole = (cents / 100n).toLocaleString('ko-KR')
+  const fraction = (cents % 100n).toString().padStart(2, '0').replace(/0+$/, '')
+  return fraction ? `${whole}.${fraction}` : whole
+}
+
 function formatAmountTable(value: number): string {
   const abs = Math.abs(value)
   if (abs >= 1_0000_0000) return `${(value / 1_0000_0000).toFixed(2)}억`
@@ -288,7 +299,7 @@ function UnassignedPurchaseNotice() {
   const { data, isError } = usePurchases()
   if (isError || !data) return null
   const summary = summarizeUnassigned(data)
-  const total = data.reduce((cents, purchase) => cents + Math.round(purchase.totalAmount * 100), 0) / 100
+  const total = formatPurchaseTotal(data)
   return (
     <button
       type="button"
@@ -301,7 +312,7 @@ function UnassignedPurchaseNotice() {
       }}
     >
       <span>
-        전체 매입 {data.length}건 · ₩{total.toLocaleString('ko-KR')} — 현장 미배정 {summary.count}건은 현장별 손익에 포함되지 않습니다.
+        전체 매입 {data.length}건 · ₩{total} — 현장 미배정 {summary.count}건은 현장별 손익에 포함되지 않습니다.
       </span>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--accent)', fontWeight: 500 }}>
         매입 내역 보기 <ArrowUpRight size={12} strokeWidth={2.5} />

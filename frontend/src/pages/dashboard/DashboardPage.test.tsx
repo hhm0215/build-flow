@@ -1,9 +1,13 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import DashboardPage, { buildStatCards } from './DashboardPage'
+import DashboardPage, { buildStatCards, formatPurchaseTotal } from './DashboardPage'
 
 describe('buildStatCards', () => {
+  it('매입 합계는 큰 금액 여러 건도 소수점까지 정확히 표시한다', () => {
+    expect(formatPurchaseTotal(Array.from({ length: 1000 }, () => ({ totalAmount: 9999999999999.99 })))).toBe('9,999,999,999,999,990')
+  })
+
   const empty = {
     sitesByStatus: {}, totalSalesAmount: 0, invoicedSiteCount: 0, totalEstimateAmount: 0, totalPurchaseAmount: 0,
     totalMargin: 0, averageMarginRate: 0, totalSites: 0,
