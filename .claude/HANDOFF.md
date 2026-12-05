@@ -18,11 +18,11 @@
 |---|---|
 | 상태 | IDLE |
 | 도구 | Codex |
-| 갱신 | 2026-12-05 16:41 KST |
+| 갱신 | 2026-12-05 16:43 KST |
 | 브랜치 | `codex/estimate-purchase-handoff-1205` (체크포인트, 드래프트 PR로 노출) |
 | PR | `codex/estimate-purchase-handoff-1205`의 드래프트 PR (`gh pr list --head codex/estimate-purchase-handoff-1205`) |
-| 현재 단계 | 매입 표시 및 견적 편의 변경 시험, 로컬 미배포 |
-| 다음 첫 행동 | 현행 백업·격리 복원·DB 변경 검증 후 로컬 반영; 웹 엑셀 편집기 연동 검토 |
+| 현재 단계 | 매입·견적 변경 시험 완료, 로컬 미배포 |
+| 다음 첫 행동 | DB 백업과 격리 복원 추가 검증 후 로컬 반영; 웹 엑셀 연동 검토 |
 
 ## 공통 사용자 지시
 
