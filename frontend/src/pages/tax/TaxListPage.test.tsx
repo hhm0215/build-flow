@@ -182,6 +182,7 @@ describe('TaxListPage', () => {
     expect(screen.getByText('부분 입금')).toBeInTheDocument()
     expect(screen.getByText('잔액 ₩70,000')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '1번 세금계산서 수정' })).not.toBeInTheDocument()
+    expect(screen.getAllByText('입금 내역이 있어 수정·삭제할 수 없습니다. 입금 버튼에서 확인하세요.')).toHaveLength(2)
     expect(screen.getByRole('button', { name: '4번 세금계산서 수정' })).toBeInTheDocument()
     expect(screen.getByText('미수금 합계 (2건)')).toBeInTheDocument()
     expect(screen.getByText('₩180,000')).toBeInTheDocument()

@@ -374,6 +374,11 @@ export default function TaxListPage() {
                           </motion.button>
                         </>
                       )}
+                      {hasActivePayment(inv) && (
+                        <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
+                          입금 내역이 있어 수정·삭제할 수 없습니다. 입금 버튼에서 확인하세요.
+                        </span>
+                      )}
                     </div>
                   </td>
                 </motion.tr>
