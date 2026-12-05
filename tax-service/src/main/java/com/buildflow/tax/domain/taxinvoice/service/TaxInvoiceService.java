@@ -31,7 +31,7 @@ public class TaxInvoiceService {
 
     @Transactional
     public TaxInvoiceResponse create(TaxInvoiceCreateRequest request) {
-        siteReferenceValidator.requireExistingSite(request.getSiteId());
+        if (request.getSiteId() != null) siteReferenceValidator.requireExistingSite(request.getSiteId());
         TaxInvoice taxInvoice = TaxInvoice.builder()
                 .siteId(request.getSiteId())
                 .type(request.getType())
@@ -44,24 +44,46 @@ public class TaxInvoiceService {
 
         TaxInvoice saved = taxInvoiceRepository.save(taxInvoice);
 
-        kafkaProducerService.sendTaxRegistered(
-                TaxInvoiceRegisteredPayload.builder()
-                        .taxInvoiceId(saved.getId())
-                        .siteId(saved.getSiteId())
-                        .type(saved.getType().name())
-                        .totalAmount(saved.getTotalAmount())
-                        .counterparty(saved.getCounterparty())
-                        .build()
-        );
-        if (saved.isSales()) {
-            kafkaProducerService.sendSalesRegistered(salesPayload(saved, saved.getEventRevision(),
-                    saved.getSupplyAmount()));
+        if (saved.getSiteId() != null) {
+            sendRegistered(saved);
+            if (saved.isSales()) {
+                kafkaProducerService.sendSalesRegistered(salesPayload(saved, saved.getEventRevision(),
+                        saved.getSupplyAmount()));
+            }
         }
         taxInvoiceRepository.flush();
         // 첫 검증 후 저장 사이에 현장이 보관됐으면 세금계산서·outbox 이벤트를 함께 롤백한다
-        siteReferenceValidator.recheckBeforeCommit(saved.getSiteId());
+        if (saved.getSiteId() != null) siteReferenceValidator.recheckBeforeCommit(saved.getSiteId());
 
         return TaxInvoiceResponse.from(saved, BigDecimal.ZERO);
+    }
+
+    @Transactional
+    public TaxInvoiceResponse assignSite(Long id, Long siteId) {
+        TaxInvoice invoice = getTaxInvoiceForUpdate(id);
+        if (invoice.getSiteId() != null) {
+            if (!invoice.getSiteId().equals(siteId)) {
+                throw new BusinessException(ErrorCode.TAX_SITE_ALREADY_ASSIGNED);
+            }
+            return TaxInvoiceResponse.from(invoice, taxPaymentService.paidAmount(invoice));
+        }
+        siteReferenceValidator.requireExistingSite(siteId);
+        invoice.assignSite(siteId);
+        long revision = invoice.nextEventRevision();
+        sendRegistered(invoice);
+        if (invoice.isSales()) {
+            // 미배정 동안 revision이 올라갈 수 있으므로 revision 2 이상의 업데이트로 투영한다.
+            kafkaProducerService.sendSalesUpdated(salesPayload(invoice, revision, invoice.getSupplyAmount()));
+        }
+        taxInvoiceRepository.flush();
+        siteReferenceValidator.recheckBeforeCommit(siteId);
+        return TaxInvoiceResponse.from(invoice, taxPaymentService.paidAmount(invoice));
+    }
+
+    private void sendRegistered(TaxInvoice invoice) {
+        kafkaProducerService.sendTaxRegistered(TaxInvoiceRegisteredPayload.builder()
+                .taxInvoiceId(invoice.getId()).siteId(invoice.getSiteId()).type(invoice.getType().name())
+                .totalAmount(invoice.getTotalAmount()).counterparty(invoice.getCounterparty()).build());
     }
 
     public List<TaxInvoiceResponse> findAll(Long siteId, TaxInvoiceType type) {
@@ -71,6 +93,8 @@ public class TaxInvoiceService {
             invoices = taxInvoiceRepository.findBySiteIdAndTypeOrderByCreatedAtDesc(siteId, type);
         } else if (siteId != null) {
             invoices = taxInvoiceRepository.findBySiteIdOrderByCreatedAtDesc(siteId);
+        } else if (type != null) {
+            invoices = taxInvoiceRepository.findByTypeOrderByCreatedAtDesc(type);
         } else {
             invoices = taxInvoiceRepository.findAllByOrderByCreatedAtDesc();
         }
@@ -104,7 +128,7 @@ public class TaxInvoiceService {
                 request.getMemo()
         );
         long revision = taxInvoice.nextEventRevision();
-        if (wasSales || taxInvoice.isSales()) {
+        if (taxInvoice.getSiteId() != null && (wasSales || taxInvoice.isSales())) {
             // 매입으로 바뀐 계산서는 매출 0으로 알린다. 매입→매입 수정은 손익 매출과 무관해 발행하지 않는다.
             kafkaProducerService.sendSalesUpdated(salesPayload(taxInvoice, revision,
                     taxInvoice.isSales() ? taxInvoice.getSupplyAmount() : BigDecimal.ZERO));
@@ -130,7 +154,7 @@ public class TaxInvoiceService {
         if (taxInvoice.getType() == TaxInvoiceType.PURCHASE) {
             purchaseEvidenceGuard.requireNoLinkedPurchases(taxInvoice.getId());
         }
-        if (taxInvoice.isSales()) {
+        if (taxInvoice.isSales() && taxInvoice.getSiteId() != null) {
             kafkaProducerService.sendSalesDeleted(salesPayload(taxInvoice, taxInvoice.nextEventRevision(),
                     taxInvoice.getSupplyAmount()));
         }

@@ -1,9 +1,13 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import DashboardPage, { buildStatCards } from './DashboardPage'
+import DashboardPage, { buildStatCards, formatPurchaseTotal } from './DashboardPage'
 
 describe('buildStatCards', () => {
+  it('매입 합계는 큰 금액 여러 건도 소수점까지 정확히 표시한다', () => {
+    expect(formatPurchaseTotal(Array.from({ length: 1000 }, () => ({ totalAmount: 9999999999999.99 })))).toBe('9,999,999,999,999,990')
+  })
+
   const empty = {
     sitesByStatus: {}, totalSalesAmount: 0, invoicedSiteCount: 0, totalEstimateAmount: 0, totalPurchaseAmount: 0,
     totalMargin: 0, averageMarginRate: 0, totalSites: 0,
@@ -21,7 +25,7 @@ describe('buildStatCards', () => {
     expect(card(cards, '총 마진').note).toBe('')
     expect(card(cards, '평균 마진율').value).toBe('-')
     expect(card(cards, '평균 마진율').change).toBe('')
-    expect(card(cards, '총 매입').change).toBe('매출 대비 -')
+    expect(card(cards, '현장별 합산 매입').change).toBe('매출 대비 -')
   })
 
   it('매출은 견적이 아니라 세금계산서 합계로 보여주고 견적 합계는 참고로만 둔다', () => {
@@ -34,7 +38,7 @@ describe('buildStatCards', () => {
     expect(card(cards, '총 매출 (세금계산서)').value).toBe('₩50만')
     expect(card(cards, '총 매출 (세금계산서)').change).toBe('계산서 발행 1개 현장 합산')
     expect(card(cards, '총 매출 (세금계산서)').note).toBe('견적 합계 ₩60만 참고')
-    expect(card(cards, '총 매입').change).toBe('매출 대비 55%')
+    expect(card(cards, '현장별 합산 매입').change).toBe('매출 대비 55%')
     expect(card(cards, '총 마진').value).toBe('₩23만')
     expect(card(cards, '총 마진').change).toBe('흑자')
     expect(card(cards, '평균 마진율').value).toBe('45.4%')
@@ -80,7 +84,7 @@ describe('buildStatCards', () => {
       totalPurchaseAmount: 1_400_000, totalMargin: 1_100_000, averageMarginRate: 55,
       siteProfits: [site(1, 1_000_000, 900_000), site(2, 1_000_000, 0), site(3, 0, 500_000)],
     })
-    expect(card(cards, '총 매입').value).toBe('₩140만')
+    expect(card(cards, '현장별 합산 매입').value).toBe('₩140만')
     expect(card(cards, '총 마진').value).toBe('₩10만')
     expect(card(cards, '평균 마진율').value).toBe('10.0%')
     expect(card(cards, '평균 마진율').change).toBe('주의')
@@ -159,12 +163,12 @@ describe('DashboardPage', () => {
       <MemoryRouter initialEntries={['/dashboard']}>
         <Routes>
           <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/purchases" element={<div>매입 목록 도착</div>} />
+          <Route path="/taxes" element={<div>매입 목록 도착</div>} />
         </Routes>
       </MemoryRouter>,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /현장 미배정 매입 2건 · ₩1,500.5/ }))
+    fireEvent.click(screen.getByRole('button', { name: /전체 매입 2건 · ₩1,500.5/ }))
     expect(screen.getByText('매입 목록 도착')).toBeInTheDocument()
     unassigned.items = []
   })
@@ -203,6 +207,6 @@ describe('DashboardPage', () => {
   it('미배정 매입이 없으면 안내를 숨긴다', () => {
     unassigned.items = []
     render(<MemoryRouter><DashboardPage /></MemoryRouter>)
-    expect(screen.queryByText(/현장 미배정 매입/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /전체 매입 0건/ })).toBeInTheDocument()
   })
 })

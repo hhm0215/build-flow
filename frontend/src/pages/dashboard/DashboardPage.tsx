@@ -56,6 +56,17 @@ function formatAmount(value: number): string {
   return value.toLocaleString()
 }
 
+/** 공급가액을 원 단위 숫자 합산으로 다시 반올림하지 않도록 센트 정수로 합산한다. */
+export function formatPurchaseTotal(purchases: { totalAmount: number }[]): string {
+  const cents = purchases.reduce((sum, { totalAmount }) => {
+    const [whole, fraction] = totalAmount.toFixed(2).split('.')
+    return sum + BigInt(whole) * 100n + BigInt(fraction)
+  }, 0n)
+  const whole = (cents / 100n).toLocaleString('ko-KR')
+  const fraction = (cents % 100n).toString().padStart(2, '0').replace(/0+$/, '')
+  return fraction ? `${whole}.${fraction}` : whole
+}
+
 function formatAmountTable(value: number): string {
   const abs = Math.abs(value)
   if (abs >= 1_0000_0000) return `${(value / 1_0000_0000).toFixed(2)}억`
@@ -251,7 +262,7 @@ export function buildStatCards(stats: {
       accentColor: '#22c55e',
     },
     {
-      title: '총 매입',
+      title: '현장별 합산 매입',
       value: `\u20A9${formatAmount(stats.totalPurchaseAmount)}`,
       // 계산서 없는 현장의 매입까지 계산서 매출로 나누면 비율이 부풀므로, 계산서·매입이 모두 있는 현장끼리 비교한다.
       change: `매출 대비 ${evaluation.salesAmount > 0 ? `${((evaluation.purchaseAmount / evaluation.salesAmount) * 100).toFixed(0)}%` : '-'}`,
@@ -282,18 +293,17 @@ export function buildStatCards(stats: {
 
 // ── Main Component ───────────────────────────────
 
-const UNASSIGNED_PARAMS = { unassigned: 'true' }
-
-/** 현장 미배정 매입 안내 1줄. 배정 전에는 어느 현장 손익에도 들어가지 않으므로 대시보드에서 알린다. */
+/** 현장 배정 여부와 상관없이 전체 매입을 보여주고, 현장별 손익과 구분한다. */
 function UnassignedPurchaseNotice() {
   const navigate = useNavigate()
-  const { data } = usePurchases(UNASSIGNED_PARAMS)
-  const summary = summarizeUnassigned(data ?? [])
-  if (summary.count === 0) return null
+  const { data, isError } = usePurchases()
+  if (isError || !data) return null
+  const summary = summarizeUnassigned(data)
+  const total = formatPurchaseTotal(data)
   return (
     <button
       type="button"
-      onClick={() => navigate('/purchases?assignment=unassigned')}
+      onClick={() => navigate('/taxes?type=PURCHASE')}
       style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, width: '100%',
         padding: '10px 16px', borderRadius: 10, cursor: 'pointer', textAlign: 'left',
@@ -302,10 +312,10 @@ function UnassignedPurchaseNotice() {
       }}
     >
       <span>
-        현장 미배정 매입 {summary.count}건 · ₩{summary.totalAmount.toLocaleString('ko-KR')} — 아직 손익에 반영되지 않았습니다.
+        전체 매입 {data.length}건 · ₩{total} — 현장 미배정 {summary.count}건은 현장별 손익에 포함되지 않습니다.
       </span>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--accent)', fontWeight: 500 }}>
-        배정하기 <ArrowUpRight size={12} strokeWidth={2.5} />
+        매입 내역 보기 <ArrowUpRight size={12} strokeWidth={2.5} />
       </span>
     </button>
   )

@@ -168,7 +168,7 @@ export const taxesHandlers = [
     if (amountError) return fail(400, amountError)
     const newTax: TaxInvoice = withPaymentSummary({
       id: Math.max(0, ...taxInvoices.map((t) => t.id)) + 1,
-      siteId: body.siteId,
+      siteId: body.siteId ?? null,
       type: body.type,
       supplyAmount: body.supplyAmount,
       taxAmount: body.taxAmount,
@@ -189,6 +189,18 @@ export const taxesHandlers = [
       { success: true, data: newTax, error: null },
       { status: 201 },
     )
+  }),
+
+  http.patch<{ id: string }, { siteId: number }>('/api/v1/taxes/:id/site', async ({ params, request }) => {
+    const invoice = taxInvoices.find((item) => item.id === Number(params.id))
+    if (!invoice) return fail(404, '세금계산서를 찾을 수 없습니다.')
+    const { siteId } = await request.json()
+    if (!Number.isInteger(siteId) || siteId <= 0) return fail(400, '현장을 선택해주세요.')
+    if (invoice.siteId != null && invoice.siteId !== siteId) return fail(409, '이미 현장이 배정된 계산서입니다.')
+    const archived = archivedSiteCreateError(siteId)
+    if (archived) return archived
+    invoice.siteId = siteId
+    return HttpResponse.json<ApiResponse<TaxInvoice>>({ success: true, data: invoice, error: null })
   }),
 
   http.put<{ id: string }, TaxInvoiceUpdateRequest>('/api/v1/taxes/:id', async ({ params, request }) => {

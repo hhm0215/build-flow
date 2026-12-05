@@ -49,6 +49,8 @@ describe('MainLayout 반응형 내비게이션', () => {
 
     const nav = screen.getByRole('navigation', { name: '주 메뉴' })
     expect(within(nav).getByRole('button', { name: '대시보드' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).queryByRole('button', { name: '매입 관리' })).not.toBeInTheDocument()
+    expect(within(nav).getByRole('button', { name: '세금계산서' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '메뉴 열기' })).not.toBeInTheDocument()
   })
 

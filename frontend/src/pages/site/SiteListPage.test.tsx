@@ -121,6 +121,46 @@ const populateRelations = () => {
 }
 
 describe('SiteListPage relation failures', () => {
+  it('최근 견적일 내림차순으로 현장을 정렬하고 견적 없는 현장은 뒤에 둔다', async () => {
+    populateRelations()
+    const original = query.estimates![0]
+    query.sites = [makeSite(5, '오래된 현장'), makeSite(6, '견적 없는 현장'), makeSite(4, '최근 현장')]
+    query.estimates = [
+      { ...original, id: 11, siteId: 5, estimateDate: '2024-03-04' },
+      { ...original, id: 12, siteId: 4, estimateDate: '2026-02-03' },
+    ]
+    renderPage()
+    const cards = await screen.findAllByRole('button', { name: /현장.*(?:최근 견적일|견적일 없음)/ })
+    expect(cards.map((card) => card.textContent)).toEqual([
+      expect.stringContaining('최근 현장'),
+      expect.stringContaining('오래된 현장'),
+      expect.stringContaining('견적 없는 현장'),
+    ])
+  })
+
+  it('현장별 가장 최근 견적일을 표시하며 다른 현장의 날짜를 섞지 않는다', async () => {
+    populateRelations()
+    const original = query.estimates![0]
+    query.sites = [makeSite(4, '첫 현장'), makeSite(5, '둘째 현장')]
+    query.estimates = [
+      { ...original, estimateDate: '2025-01-01' },
+      { ...original, id: 11, estimateDate: '2026-02-03' },
+      { ...original, id: 12, siteId: 5, estimateDate: '2024-03-04' },
+    ]
+    renderPage()
+    expect(await screen.findByRole('button', { name: /첫 현장.*최근 견적일 2026-02-03/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /둘째 현장.*최근 견적일 2024-03-04/ })).toBeInTheDocument()
+    expect(screen.queryByText('공사 기간 미입력')).not.toBeInTheDocument()
+  })
+
+  it('견적이 없거나 조회에 실패한 상태를 구분한다', () => {
+    const { unmount } = renderPage()
+    expect(screen.getAllByText('견적일 없음').length).toBeGreaterThan(0)
+    unmount()
+    query.estimatesError = true
+    renderPage()
+    expect(screen.getAllByText('견적일 조회 실패').length).toBeGreaterThan(0)
+  })
   it('조회 성공 후 실제 빈 목록만 0건·0원으로 표시하고 매출은 계산서 미발행으로 둔다', async () => {
     renderPage()
 

@@ -27,6 +27,13 @@ afterEach(() => {
 })
 
 describe('TaxCreateModal', () => {
+  it('이전 세금 서버 사용 시 현장 없는 등록을 막는다', async () => {
+    render(<TaxCreateModal onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: '등록' }))
+    expect(await screen.findByText('현장을 선택해주세요')).toBeInTheDocument()
+    expect(mutateAsync).not.toHaveBeenCalled()
+  })
+
   it('현장 상세에서 열면 그 현장이 선택되어 있다', () => {
     render(<TaxCreateModal initialSiteId={4} onClose={vi.fn()} />)
     expect(screen.getByText('합성 현장 (#4)')).toBeInTheDocument()

@@ -34,6 +34,17 @@ class SalesProfitEventBackfillTest {
     @InjectMocks SalesProfitEventBackfill backfill;
 
     @Test
+    void 미배정_매출은_기동시_현장_손익으로_발행하지_않는다() {
+        when(outboxEventRepository.findRecordKeysByTopicIn(SalesProfitEventBackfill.SALES_TOPICS)).thenReturn(List.of());
+        when(taxInvoiceRepository.findIdsByType(TaxInvoiceType.SALES)).thenReturn(List.of(1L));
+        TaxInvoice unassigned = invoice(1L, 1L);
+        ReflectionTestUtils.setField(unassigned, "siteId", null);
+        when(taxInvoiceRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(unassigned));
+        assertEquals(0, backfill.backfill());
+        verify(kafkaProducerService, never()).sendSalesRegistered(any());
+    }
+
+    @Test
     void 매출_이벤트를_보낸_적_없는_매출_계산서만_현재_revision으로_보낸다() {
         when(outboxEventRepository.findRecordKeysByTopicIn(SalesProfitEventBackfill.SALES_TOPICS))
                 .thenReturn(List.of("1"));

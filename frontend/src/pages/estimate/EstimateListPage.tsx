@@ -28,6 +28,7 @@ import EstimateChainModal from './EstimateChainModal'
 import type { Estimate, EstimateStatus, EstimateCreateRequest, ParsedItemResult } from '../../types'
 import {
   DEFAULT_PHOTO_DRAFT_TITLE,
+  compareEstimatesByDateDesc,
   estimateSupersededByConfirming,
   estimateTitleFromFileName,
   truncateUtf16,
@@ -98,7 +99,7 @@ export default function EstimateListPage() {
     const sid = (location.state as EstimateCreateLocationState | null)?.createForSiteId
     return typeof sid === 'number' ? sid : undefined
   })
-  const estimates = useMemo(() => data ?? [], [data])
+  const estimates = useMemo(() => [...(data ?? [])].sort(compareEstimatesByDateDesc), [data])
 
   const { filters, setFilters, filtered, activeCount, resetFilters } =
     useListFilters({
@@ -113,6 +114,7 @@ export default function EstimateListPage() {
         if (q && !est.title.toLowerCase().includes(q)) return false
         if (f.status && est.status !== f.status) return false
         const dateKey = est.estimateDate?.slice(0, 10) ?? ''
+        if ((f.startDate || f.endDate) && !dateKey) return false
         if (f.startDate && dateKey < f.startDate) return false
         if (f.endDate && dateKey > f.endDate) return false
         if (f.minAmount != null && est.totalAmount < f.minAmount) return false
@@ -306,7 +308,7 @@ export default function EstimateListPage() {
       <PageHeader
         icon={FileText}
         title="견적서"
-        description="공내역서 AI 파싱 및 견적서 관리"
+        description="견적일 최신순 · 날짜 미입력 자료는 맨 뒤에 표시"
         action={
           <div className="bf-header-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <motion.button
@@ -591,6 +593,12 @@ export default function EstimateListPage() {
                     >
                       <Input placeholder="비고 (선택)" maxLength={200} />
                     </Form.Item>
+                    <div style={{ gridColumn: '1 / -1', marginBottom: 8 }}>
+                      <Button size="small" onClick={() => {
+                        const item = form.getFieldValue(['items', name])
+                        add({ itemName: item?.itemName ?? '', unit: item?.unit || 'EA' }, name + 1)
+                      }}>같은 품목 사이즈 추가</Button>
+                    </div>
                   </div>
                 ))}
 
@@ -743,7 +751,7 @@ export default function EstimateListPage() {
                     {est.items.length}건
                   </td>
                   <td style={{ padding: '14px 20px', fontSize: 12, color: 'var(--text-muted)' }}>
-                    {est.estimateDate || '-'}
+                    {est.estimateDate || '날짜 미입력'}
                   </td>
                   <td style={{ padding: '14px 20px' }}>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

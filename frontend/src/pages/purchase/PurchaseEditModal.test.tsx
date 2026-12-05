@@ -42,6 +42,12 @@ describe('PurchaseEditModal', () => {
     })
   })
 
+  it('가져온 매입을 수정해도 원본 출처 표식을 보존한다', () => {
+    const marker = '[가져오기 매입 sha256:0123456789abcdef 행:5]'
+    const result = toPurchaseUpdateRequest({ itemName: '자재', quantity: 1, unitPrice: 100, memo: '수정 메모' }, marker + ' 기존 메모')
+    expect(result.memo).toBe(marker + ' 수정 메모')
+  })
+
   it('nullable 기존값을 채우고 중복 저장·진행 중 닫기를 막는다', async () => {
     let resolveMutation: ((value: Purchase) => void) | undefined
     mutateAsync.mockReturnValue(new Promise((resolve) => { resolveMutation = resolve }))

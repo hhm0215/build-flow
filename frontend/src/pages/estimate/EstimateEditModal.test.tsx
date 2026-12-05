@@ -76,6 +76,29 @@ describe('EstimateEditModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('같은 품목에 다른 사이즈를 추가하고 각각 저장한다', async () => {
+    mutateAsync.mockResolvedValue(estimate)
+    render(<EstimateEditModal estimate={estimate} onClose={vi.fn()} />)
+    fireEvent.change(screen.getByPlaceholderText('사이즈'), { target: { value: '900×2100' } })
+    fireEvent.click(screen.getByRole('button', { name: '같은 품목 사이즈 추가' }))
+    expect(screen.getAllByPlaceholderText('품목명').map((input) => (input as HTMLInputElement).value)).toEqual(['자재', '자재'])
+    const sizes = screen.getAllByPlaceholderText('사이즈')
+    fireEvent.change(sizes[1], { target: { value: '1000×2100' } })
+    const quantities = screen.getAllByPlaceholderText('수량')
+    const prices = screen.getAllByPlaceholderText('단가')
+    expect(quantities[1]).toHaveValue('')
+    expect(prices[1]).toHaveValue('')
+    fireEvent.change(quantities[1], { target: { value: '1' } })
+    fireEvent.change(prices[1], { target: { value: '2000' } })
+    fireEvent.click(screen.getByRole('button', { name: '저장' }))
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({
+      items: [
+        { itemName: '자재', size: '900×2100', unit: 'EA', quantity: 2, unitPrice: 1000, note: null },
+        { itemName: '자재', size: '1000×2100', unit: 'EA', quantity: 1, unitPrice: 2000, note: null },
+      ],
+    })))
+  })
+
   it('항목을 모두 지우면 서버에 보내지 않는다', async () => {
     render(<EstimateEditModal estimate={estimate} onClose={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: '항목 삭제' }))

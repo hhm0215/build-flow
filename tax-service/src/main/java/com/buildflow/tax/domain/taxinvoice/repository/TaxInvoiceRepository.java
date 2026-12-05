@@ -17,6 +17,8 @@ public interface TaxInvoiceRepository extends JpaRepository<TaxInvoice, Long> {
 
     List<TaxInvoice> findBySiteIdAndTypeOrderByCreatedAtDesc(Long siteId, TaxInvoiceType type);
 
+    List<TaxInvoice> findByTypeOrderByCreatedAtDesc(TaxInvoiceType type);
+
     List<TaxInvoice> findAllByOrderByCreatedAtDesc();
 
     @Query("SELECT t.id FROM TaxInvoice t WHERE t.type = :type ORDER BY t.id")

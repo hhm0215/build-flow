@@ -118,11 +118,12 @@ class TaxGateway(FakeGateway):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.taxes: list[dict] = []
+        self.ignore_type_filter = False
 
     def route(self, handler, method, parsed, body):
         if parsed.path == "/api/v1/taxes" and method == "GET":
             query = urllib.parse.parse_qs(parsed.query)
-            rows = [t for t in self.taxes if t["type"] == query.get("type", [t["type"]])[0]]
+            rows = [t for t in self.taxes if self.ignore_type_filter or t["type"] == query.get("type", [t["type"]])[0]]
             return handler._reply(200, rows)
         if parsed.path == "/api/v1/taxes" and method == "POST":
             row = {"id": 500 + len(self.taxes), "paymentConfirmed": False, **body}
@@ -419,6 +420,25 @@ class TaxBrowserApplyTest(TaxCliBase):
             {"id": 43, "siteName": "합성현장A", "client": client[4], "archivedAt": None},  # 다른 거래처 현장은 후보 아님
         ]
 
+    def test_unmatched_can_be_saved_unassigned_and_rerun_safely(self):
+        self.write("매출.xlsx", xlsx_bytes(tax_cells([
+            ("2025-03-06", "합성미등록", 10000, 1000, "합성현장A"),
+        ])))
+        plan_path = self.tmp / "plan-unassigned.json"
+        with TaxGateway() as gateway:
+            self.seed(gateway)
+            code, out, err = self.emit(plan_path, "--allow-unassigned", base_url=gateway.base_url)
+            self.assertEqual(code, 0, out + err)
+            result_path, result = self.run_node(plan_path, gateway.base_url)
+            self.assertTrue(result["ok"], result)
+            self.assertIsNone(result["entries"][0]["siteId"])
+            self.assertEqual(result["entries"][0]["unassignedReason"], "거래처 없음")
+            _, again = self.run_node(plan_path, gateway.base_url)
+            self.assertEqual(again["entries"][0]["action"], "linked")
+            self.assertIsNone(again["entries"][0]["siteId"])
+            self.assertEqual(len(gateway.posts("/api/v1/taxes")), 1)
+            self.assertEqual(self.run_taxes("--record-result", result_path)[0], 0)
+
     def test_matching_rules_and_rerun_safety(self):
         rows = [
             ("2025-03-02", "(주)합성건설", 100000, 10000, "합성현장A 철골 공사"),   # 1개 → 연결
@@ -464,6 +484,21 @@ class TaxBrowserApplyTest(TaxCliBase):
             self.assertIn("이미 적재 1행", out)
             plan2 = json.loads((self.tmp / "plan2.json").read_text(encoding="utf-8"))
             self.assertEqual([e["row"] for e in plan2["entries"]], [8, 9, 10, 11, 12])
+
+    def test_purchase_is_not_a_duplicate_of_sales_even_if_server_ignores_type_filter(self):
+        self.write("매출.xlsx", xlsx_bytes(tax_cells(ROWS[:1])))
+        plan_path = self.tmp / "plan.json"
+        with TaxGateway() as gateway:
+            self.seed(gateway)
+            gateway.ignore_type_filter = True
+            gateway.taxes.append({"id": 900, "type": "PURCHASE", "siteId": 11, "supplyAmount": 100000.0,
+                                  "taxAmount": 10000.0, "counterparty": "합성건설(주)", "issueDate": "2025-03-02",
+                                  "memo": "직접 입력"})
+            self.assertEqual(self.emit(plan_path, base_url=gateway.base_url)[0], 0)
+            _, result = self.run_node(plan_path, gateway.base_url)
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(len(gateway.posts("/api/v1/taxes")), 1)
+            self.assertEqual(result["entries"][0]["action"], "created")
 
     def test_same_content_from_other_file_or_manual_entry_not_duplicated(self):
         self.write("매출.xlsx", xlsx_bytes(tax_cells(ROWS[:1])))

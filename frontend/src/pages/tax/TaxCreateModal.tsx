@@ -8,7 +8,7 @@ import type { TaxInvoiceCreateRequest, TaxInvoiceType } from '../../types'
 import { TAX_AUTO_HINT, validateTaxAmounts } from '../../utils/tax'
 
 interface FormValues {
-  siteId: number
+  siteId?: number
   type: TaxInvoiceType
   supplyAmount: number
   taxAmount: number
@@ -21,6 +21,9 @@ interface FormValues {
  * 표시용 '₩ 1,000' 문자열을 숫자 문자열로 되돌린다. 빈 입력은 0이 아니라 빈 값으로 남겨야
  * 세액을 지웠을 때 자동 채움이 다시 동작하고, 필수 검증도 '0원'으로 통과하지 않는다.
  */
+// 구버전 tax 서비스는 미배정 생성을 거부한다. 서버·DB 변경 적용 후에만 활성화한다.
+const taxUnassignedEnabled = import.meta.env.VITE_TAX_UNASSIGNED_ENABLED === 'true'
+
 const parseWon = (value?: string) => (value ?? '').replace(/₩\s?|,/g, '') as unknown as number
 
 interface Props {
@@ -104,7 +107,12 @@ export default function TaxCreateModal({ initialSiteId, onClose }: Props) {
             ]}
           />
         </Form.Item>
-        <Form.Item name="siteId" label="현장" rules={[{ required: true, message: '현장을 선택해주세요' }]}>
+        <Form.Item
+          name="siteId"
+          label={taxUnassignedEnabled ? '현장 (선택)' : '현장'}
+          extra={taxUnassignedEnabled ? '나중에 현장을 배정할 수 있습니다.' : undefined}
+          rules={taxUnassignedEnabled ? [] : [{ required: true, message: '현장을 선택해주세요' }]}
+        >
           <SiteSelect placeholder="현장 검색 / 선택" />
         </Form.Item>
         <Form.Item name="counterparty" label="거래처" rules={[{ required: true, message: '거래처를 입력해주세요' }]}>

@@ -35,9 +35,9 @@ class TaxFlywayIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Test
-    void freshMysqlRunsV1ToV3AndHibernateValidatesWithoutCreatingBusinessData() {
+    void freshMysqlRunsV1ToV4AndHibernateValidatesWithoutCreatingBusinessData() {
         assertNotNull(flyway.info().current());
-        assertEquals("3", flyway.info().current().getVersion().toString());
+        assertEquals("4", flyway.info().current().getVersion().toString());
         assertEquals(1, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '1' AND success = 1",
                 Integer.class));
@@ -56,6 +56,9 @@ class TaxFlywayIntegrationTest {
         assertTrue(taxDdl.contains("`payment_confirmed` bit(1) NOT NULL"));
         assertTrue(taxDdl.contains("`event_revision` bigint NOT NULL DEFAULT '1'"));
         assertTrue(taxDdl.contains("enum('PURCHASE','SALES')"));
+        assertEquals("YES", jdbc.queryForObject(
+                "SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
+                        + "AND TABLE_NAME = 'tax_invoices' AND COLUMN_NAME = 'site_id'", String.class));
         assertTrue(taxDdl.contains("COLLATE=utf8mb4_unicode_ci"));
 
         String outboxDdl = jdbc.queryForObject("SHOW CREATE TABLE outbox_events",

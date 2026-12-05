@@ -32,7 +32,12 @@ const updateTax = async ({ id, ...body }: TaxInvoiceUpdateRequest & { id: number
 
 interface DeleteTaxVariables {
   id: number
-  siteId: number
+  siteId: number | null
+}
+
+const assignTaxSite = async ({ id, siteId }: { id: number; siteId: number }) => {
+  const res = await axiosInstance.patch<ApiResponse<TaxInvoice>>(`/taxes/${id}/site`, { siteId })
+  return res.data.data
 }
 
 const deleteTax = async ({ id }: DeleteTaxVariables) => {
@@ -97,6 +102,14 @@ export function useCreateTax() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: createTax,
+    onSuccess: (invoice) => invalidateTaxAndEvidence(queryClient, invoice?.siteId),
+  })
+}
+
+export function useAssignTaxSite() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: assignTaxSite,
     onSuccess: (invoice) => invalidateTaxAndEvidence(queryClient, invoice?.siteId),
   })
 }

@@ -43,7 +43,7 @@ public class SalesProfitEventBackfill {
                 continue;
             }
             TaxInvoice invoice = taxInvoiceRepository.findByIdForUpdate(id).orElse(null);
-            if (invoice == null || !invoice.isSales()) {
+            if (invoice == null || !invoice.isSales() || invoice.getSiteId() == null) {
                 continue;
             }
             TaxSalesProfitPayload payload = TaxSalesProfitPayload.builder()

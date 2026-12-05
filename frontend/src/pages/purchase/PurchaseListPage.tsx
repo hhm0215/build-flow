@@ -21,6 +21,7 @@ import PurchaseCreateModal from './PurchaseCreateModal'
 import type { Purchase } from '../../types'
 import { buildSiteDisplayMap } from '../../utils/siteName'
 import { summarizeUnassigned } from '../../utils/purchase'
+import { compareDocumentDatesDesc } from '../../utils/documentDate'
 import { PurchaseBulkAssignBar, PurchaseSiteAssignCell } from './PurchaseSiteAssign'
 
 const ASSIGNMENT_VALUES = ['unassigned', 'assigned'] as const
@@ -52,7 +53,7 @@ export default function PurchaseListPage() {
   const { data, isLoading, isError, refetch } = usePurchases()
   const { data: sites } = useSites()
   const siteDisplay = useMemo(() => buildSiteDisplayMap(sites), [sites])
-  const purchases = useMemo(() => data ?? [], [data])
+  const purchases = useMemo(() => [...(data ?? [])].sort((a, b) => compareDocumentDatesDesc(a.purchaseDate, b.purchaseDate)), [data])
 
   const { filters, setFilters, filtered, activeCount, resetFilters } =
     useListFilters({
@@ -68,6 +69,7 @@ export default function PurchaseListPage() {
         const q = rawQ.trim().toLowerCase()
         if (q && !`${p.itemName} ${p.supplier ?? ''}`.toLowerCase().includes(q)) return false
         const dateKey = p.purchaseDate?.slice(0, 10) ?? ''
+        if ((f.startDate || f.endDate) && !dateKey) return false
         if (f.startDate && dateKey < f.startDate) return false
         if (f.endDate && dateKey > f.endDate) return false
         if (f.minAmount != null && p.totalAmount < f.minAmount) return false
@@ -98,7 +100,7 @@ export default function PurchaseListPage() {
       <PageHeader
         icon={ShoppingBag}
         title="매입 관리"
-        description="자재 및 서비스 매입 내역"
+        description="매입일 최신순 · 날짜 미입력 자료는 맨 뒤에 표시"
         action={
           <motion.button
             whileHover={{ scale: 1.02 }}
@@ -171,7 +173,7 @@ export default function PurchaseListPage() {
         >
           <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
             현장 미배정 매입 {unassignedSummary.count}건 · ₩{unassignedSummary.totalAmount.toLocaleString('ko-KR')}
-            {' '}— 현장을 배정해야 손익에 반영됩니다.
+            {' '}— 전체 매입에 포함되며, 현장별 손익에는 포함되지 않습니다.
           </span>
           {visibleUnassignedIds.length > 0 && (
             <PurchaseBulkAssignBar
@@ -295,7 +297,7 @@ export default function PurchaseListPage() {
                     {p.supplier || '-'}
                   </td>
                   <td style={{ padding: '14px 20px', fontSize: 12, color: 'var(--text-muted)' }}>
-                    {p.purchaseDate || '-'}
+                    {p.purchaseDate || '날짜 미입력'}
                   </td>
                   <td style={{ padding: '14px 20px', fontSize: 12 }}>
                     {p.evidenceTaxInvoiceId != null ? (
