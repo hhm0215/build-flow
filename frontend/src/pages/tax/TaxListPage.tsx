@@ -3,7 +3,6 @@ import { motion } from 'motion/react'
 import { Receipt, Plus, Wallet, Pencil, Trash2 } from 'lucide-react'
 import SiteNameCell from '../../components/SiteNameCell'
 import PageHeader from '../../components/PageHeader'
-import ErrorState from '../../components/ErrorState'
 import FilterBar from '../../components/filters/FilterBar'
 import FilterSearch from '../../components/filters/FilterSearch'
 import FilterSelect from '../../components/filters/FilterSelect'
@@ -57,7 +56,7 @@ const FILTER_SCHEMA: FilterSchema = {
 
 export default function TaxListPage() {
   const { data, isLoading, isError, refetch } = useTaxes()
-  const { data: purchases, isLoading: purchasesLoading, isError: purchasesError } = usePurchases()
+  const { data: purchases, isLoading: purchasesLoading, isError: purchasesError, refetch: refetchPurchases } = usePurchases()
   const { data: sites } = useSites()
   const siteDisplay = useMemo(() => buildSiteDisplayMap(sites), [sites])
   const [modalOpen, setModalOpen] = useState(false)
@@ -190,7 +189,7 @@ export default function TaxListPage() {
         />
       </FilterBar>
 
-      {!isLoading && unpaidTotal > 0 && (
+      {!isLoading && !isError && unpaidTotal > 0 && (
         <motion.div
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
@@ -214,8 +213,20 @@ export default function TaxListPage() {
         </motion.div>
       )}
 
+      {isError && (
+        <p role="alert" style={{ color: 'var(--danger)', marginBottom: 12 }}>
+          세금계산서를 불러오지 못했습니다. 다른 자료는 표시됩니다.{' '}
+          <button type="button" onClick={() => void refetch()}>세금계산서 다시 불러오기</button>
+        </p>
+      )}
+      {isLoading && rows.length > 0 && (
+        <p role="status" style={{ color: 'var(--text-secondary)', marginBottom: 12 }}>세금계산서를 불러오는 중입니다.</p>
+      )}
       {filters.type !== 'SALES' && !filters.payment && purchasesError && (
-        <p role="alert" style={{ color: 'var(--danger)', marginBottom: 12 }}>가져온 매입 자료를 불러오지 못했습니다.</p>
+        <p role="alert" style={{ color: 'var(--danger)', marginBottom: 12 }}>
+          매입·지출을 불러오지 못했습니다. 다른 자료는 표시됩니다.{' '}
+          <button type="button" onClick={() => void refetchPurchases()}>매입·지출 다시 불러오기</button>
+        </p>
       )}
       {filters.type !== 'SALES' && !filters.payment && purchasesLoading && (
         <p role="status" style={{ color: 'var(--text-secondary)', marginBottom: 12 }}>매입 자료를 불러오는 중입니다.</p>
@@ -228,9 +239,7 @@ export default function TaxListPage() {
         </p>
       )}
 
-      {isError ? (
-        <ErrorState onRetry={refetch} />
-      ) : isLoading ? (
+      {isLoading && rows.length === 0 ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {[1, 2, 3].map((i) => (
             <div key={i} className="shimmer" style={{ height: 64, borderRadius: 10 }} />
@@ -247,7 +256,7 @@ export default function TaxListPage() {
             fontSize: 14,
           }}
         >
-          {purchasesLoading && filters.type !== 'SALES' && !filters.payment ? '매입 자료를 불러오는 중입니다.' : purchasesError && filters.type !== 'SALES' && !filters.payment ? '매입 자료를 확인할 수 없습니다.' : activeCount > 0 ? '필터 조건에 맞는 세금계산서가 없습니다.' : '등록된 세금계산서가 없습니다.'}
+          {isError || (purchasesError && filters.type !== 'SALES' && !filters.payment) ? '일부 자료를 확인할 수 없습니다. 위의 다시 불러오기 버튼을 눌러 주세요.' : purchasesLoading && filters.type !== 'SALES' && !filters.payment ? '매입 자료를 불러오는 중입니다.' : activeCount > 0 ? '필터 조건에 맞는 자료가 없습니다.' : '등록된 자료가 없습니다.'}
         </motion.div>
       ) : (
         <motion.div

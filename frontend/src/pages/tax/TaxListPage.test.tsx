@@ -4,11 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Purchase, TaxInvoice } from '../../types'
 import TaxListPage from './TaxListPage'
 
-const invoices = vi.hoisted(() => ({ items: [] as TaxInvoice[] }))
-const purchases = vi.hoisted(() => ({ items: [] as Purchase[] }))
+const invoices = vi.hoisted(() => ({ items: [] as TaxInvoice[], isError: false, refetch: vi.fn() }))
+const purchases = vi.hoisted(() => ({ items: [] as Purchase[], isError: false, refetch: vi.fn() }))
 
 vi.mock('../../api/taxes.api', () => ({
-  useTaxes: () => ({ data: invoices.items, isLoading: false, isError: false, refetch: vi.fn() }),
+  useTaxes: () => ({ data: invoices.items, isLoading: false, isError: invoices.isError, refetch: invoices.refetch }),
   useCreateTax: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 vi.mock('../../api/sites.api', () => ({
@@ -20,7 +20,7 @@ vi.mock('../../api/sites.api', () => ({
   }),
 }))
 vi.mock('../../api/purchases.api', () => ({
-  usePurchases: () => ({ data: purchases.items, isLoading: false, isError: false }),
+  usePurchases: () => ({ data: purchases.items, isLoading: false, isError: purchases.isError, refetch: purchases.refetch }),
 }))
 vi.mock('../purchase/PurchaseCreateModal', () => ({ default: () => <div data-testid="purchase-create">지출 등록 창</div> }))
 vi.mock('../purchase/PurchaseEditModal', () => ({ default: ({ purchase }: { purchase: Purchase }) => <div data-testid="purchase-edit">{purchase.id}</div> }))
@@ -66,6 +66,10 @@ const invoice = (
 beforeEach(() => {
   invoices.items = [invoice(1, 'SALES', false), invoice(2, 'SALES', true), invoice(3, 'PURCHASE', false)]
   purchases.items = []
+  invoices.isError = false
+  purchases.isError = false
+  invoices.refetch.mockClear()
+  purchases.refetch.mockClear()
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: false,
     media: query,
@@ -82,6 +86,27 @@ afterEach(() => {
 })
 
 describe('TaxListPage', () => {
+  it('계산서 조회가 실패해도 매입은 보여주고 계산서만 다시 불러온다', () => {
+    invoices.items = []
+    invoices.isError = true
+    purchases.items = [{ id: 2, siteId: null, itemName: '자재', quantity: 1, unitPrice: 100,
+      totalAmount: 100, supplier: '합성 매입처', purchaseDate: '2026-04-01',
+      memo: null, evidenceTaxInvoiceId: null, createdAt: '', updatedAt: '' }]
+    render(<MemoryRouter><TaxListPage /></MemoryRouter>)
+    expect(screen.getByText('합성 매입처')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('세금계산서를 불러오지 못했습니다')
+    fireEvent.click(screen.getByRole('button', { name: '세금계산서 다시 불러오기' }))
+    expect(invoices.refetch).toHaveBeenCalledOnce()
+  })
+
+  it('매입 조회가 실패해도 계산서를 보여주고 매입만 다시 불러온다', () => {
+    purchases.isError = true
+    render(<MemoryRouter><TaxListPage /></MemoryRouter>)
+    expect(screen.getByText('거래처 1')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('매입·지출을 불러오지 못했습니다')
+    fireEvent.click(screen.getByRole('button', { name: '매입·지출 다시 불러오기' }))
+    expect(purchases.refetch).toHaveBeenCalledOnce()
+  })
   it('미배정 매출과 기존 매입 계산서 출처 원가를 보여주되 일반 원가는 제외한다', () => {
     invoices.items = [{ ...invoice(1, 'SALES', false), siteId: null }]
     const base: Purchase = { id: 1, siteId: null, itemName: '자재', quantity: 1, unitPrice: 100,
