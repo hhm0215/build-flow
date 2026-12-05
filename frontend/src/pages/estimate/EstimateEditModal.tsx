@@ -145,6 +145,12 @@ export default function EstimateEditModal({ estimate, onClose }: Props) {
                   <Form.Item {...restField} name={[name, 'note']} className="bf-item-note" rules={[{ max: 200, message: '비고는 200자 이하여야 합니다' }]}>
                     <Input placeholder="비고 (선택)" maxLength={200} />
                   </Form.Item>
+                  <div style={{ gridColumn: '1 / -1', marginBottom: 8 }}>
+                    <Button size="small" onClick={() => {
+                      const item = form.getFieldValue(['items', name])
+                      add({ itemName: item?.itemName ?? '', unit: item?.unit || 'EA' }, name + 1)
+                    }}>같은 품목 사이즈 추가</Button>
+                  </div>
                 </div>
               ))}
               <Button type="dashed" block icon={<Plus size={14} />} onClick={() => add({ unit: 'EA' })}>항목 추가</Button>

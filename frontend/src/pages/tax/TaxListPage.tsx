@@ -12,13 +12,17 @@ import FilterAmountRange from '../../components/filters/FilterAmountRange'
 import { FilterSchema } from '../../hooks/useFilterParams'
 import { useListFilters } from '../../hooks/useListFilters'
 import { useTaxes } from '../../api/taxes.api'
+import { usePurchases } from '../../api/purchases.api'
 import { useSites } from '../../api/sites.api'
 import type { TaxInvoice, TaxInvoiceType, TaxPaymentStatus } from '../../types'
 import TaxPaymentsModal from './TaxPaymentsModal'
 import TaxEditModal from './TaxEditModal'
 import TaxDeleteModal from './TaxDeleteModal'
 import TaxCreateModal from './TaxCreateModal'
+import TaxSiteAssign from './TaxSiteAssign'
+import { PurchaseSiteAssignCell } from '../purchase/PurchaseSiteAssign'
 import { buildSiteDisplayMap } from '../../utils/siteName'
+import { compareDocumentDatesDesc } from '../../utils/documentDate'
 import { PAYMENT_STATUS_META, hasActivePayment, paymentStatusOf, remainingOf } from '../../utils/taxPayment'
 
 type PaymentStatus = TaxPaymentStatus
@@ -56,6 +60,7 @@ const FILTER_SCHEMA: FilterSchema = {
 
 export default function TaxListPage() {
   const { data, isLoading, isError, refetch } = useTaxes()
+  const { data: purchases, isLoading: purchasesLoading, isError: purchasesError } = usePurchases()
   const { data: sites } = useSites()
   const siteDisplay = useMemo(() => buildSiteDisplayMap(sites), [sites])
   const [modalOpen, setModalOpen] = useState(false)
@@ -63,7 +68,7 @@ export default function TaxListPage() {
   const [paymentInvoiceId, setPaymentInvoiceId] = useState<number | null>(null)
   const [editingInvoice, setEditingInvoice] = useState<TaxInvoice | null>(null)
   const [deletingInvoice, setDeletingInvoice] = useState<TaxInvoice | null>(null)
-  const invoices = useMemo(() => data ?? [], [data])
+  const invoices = useMemo(() => [...(data ?? [])].sort((a, b) => compareDocumentDatesDesc(a.issueDate, b.issueDate)), [data])
 
   const { filters, setFilters, filtered, activeCount, resetFilters } =
     useListFilters({
@@ -80,6 +85,7 @@ export default function TaxListPage() {
         // 입금 상태는 매출만 해당한다(매입은 수금 대상 아님).
         if (f.payment && paymentStatusOf(inv) !== f.payment) return false
         const dateKey = inv.issueDate?.slice(0, 10) ?? ''
+        if ((f.startDate || f.endDate) && !dateKey) return false
         if (f.startDate && dateKey < f.startDate) return false
         if (f.endDate && dateKey > f.endDate) return false
         if (f.minAmount != null && inv.totalAmount < f.minAmount) return false
@@ -92,13 +98,29 @@ export default function TaxListPage() {
   const unpaidTotal = unpaidInvoices.reduce((sum, t) => sum + remainingOf(t), 0)
   const unpaidCount = unpaidInvoices.length
   const paymentInvoice = paymentInvoiceId == null ? null : invoices.find((t) => t.id === paymentInvoiceId) ?? null
+  // 기존 가져오기 기록만 보여준다. 일반 지출이나 이미 계산서 증빙을 연결한 원가는 중복 표시하지 않는다.
+  const importedPurchases = useMemo(() => {
+    if (filters.type === 'SALES' || filters.payment) return []
+    const q = (filters.q ?? '').trim().toLowerCase()
+    return (purchases ?? []).filter((purchase) => {
+      if (!purchase.memo?.includes('[가져오기 매입 sha256:') || purchase.evidenceTaxInvoiceId != null) return false
+      if (q && !(purchase.supplier ?? '').toLowerCase().includes(q)) return false
+      const date = purchase.purchaseDate ?? ''
+      if ((filters.startDate || filters.endDate) && !date) return false
+      if (filters.startDate && date < filters.startDate) return false
+      if (filters.endDate && date > filters.endDate) return false
+      if (filters.minAmount != null && purchase.totalAmount < filters.minAmount) return false
+      if (filters.maxAmount != null && purchase.totalAmount > filters.maxAmount) return false
+      return true
+    }).sort((a, b) => compareDocumentDatesDesc(a.purchaseDate, b.purchaseDate))
+  }, [purchases, filters])
 
   return (
     <div>
       <PageHeader
         icon={Receipt}
         title="세금계산서"
-        description="매출·매입 세금계산서 및 미수금 추적"
+        description="발행일 최신순 · 날짜 미입력 자료는 맨 뒤에 표시"
         action={
           <motion.button
             whileHover={{ scale: 1.02 }}
@@ -118,6 +140,16 @@ export default function TaxListPage() {
           </motion.button>
         }
       />
+
+      <div role="group" aria-label="계산서 구분" style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+        {([['전체', undefined], ['매출', 'SALES'], ['매입', 'PURCHASE']] as const).map(([label, value]) => (
+          <button key={label} type="button" aria-pressed={filters.type === value}
+            onClick={() => setFilters({ type: value })}
+            style={{ padding: '8px 16px', cursor: 'pointer', borderRadius: 8 }}>
+            {label}
+          </button>
+        ))}
+      </div>
 
       <FilterBar activeCount={activeCount} onReset={resetFilters}>
         <FilterSearch
@@ -197,7 +229,7 @@ export default function TaxListPage() {
             fontSize: 14,
           }}
         >
-          {activeCount > 0 ? '필터 조건에 맞는 세금계산서가 없습니다.' : '등록된 세금계산서가 없습니다.'}
+          {importedPurchases.length > 0 ? '아래에서 가져온 매입 자료를 확인하세요.' : activeCount > 0 ? '필터 조건에 맞는 세금계산서가 없습니다.' : '등록된 세금계산서가 없습니다.'}
         </motion.div>
       ) : (
         <motion.div
@@ -239,13 +271,13 @@ export default function TaxListPage() {
                     </span>
                   </td>
                   <td style={{ padding: '14px 20px', fontSize: 13 }}>
-                    <SiteNameCell site={siteDisplay(inv.siteId)} />
+                    {inv.siteId == null ? <TaxSiteAssign invoiceId={inv.id} /> : <SiteNameCell site={siteDisplay(inv.siteId)} />}
                   </td>
                   <td style={{ padding: '14px 20px', fontSize: 13, color: 'var(--text-primary)', fontWeight: 500 }}>
                     {inv.counterparty ?? '-'}
                   </td>
                   <td style={{ padding: '14px 20px', fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                    {inv.issueDate ?? '-'}
+                    {inv.issueDate || '날짜 미입력'}
                   </td>
                   <td style={{ padding: '14px 20px', fontSize: 13, color: 'var(--text-secondary)' }}>
                     ₩{inv.supplyAmount.toLocaleString('ko-KR')}
@@ -295,6 +327,29 @@ export default function TaxListPage() {
             </tbody>
           </table>
         </motion.div>
+      )}
+
+      {filters.type !== 'SALES' && !filters.payment && (
+        <section aria-label="매입 계산서에서 가져온 원가" style={{ marginTop: 24 }}>
+          <h2>매입 계산서에서 가져온 원가</h2>
+          <p>기존에 매입 관리로 가져온 자료입니다. 공급가액만 저장되어 세액과 합계는 원본 확인이 필요합니다.</p>
+          {purchasesLoading ? <p>자료를 불러오는 중입니다.</p> : purchasesError ? <p>매입 자료를 불러오지 못했습니다.</p> : (
+            <div className="bf-table-wrap" style={{ overflowX: 'auto' }}>
+              <table className="bf-list-table" style={{ width: '100%' }}>
+                <thead><tr><th>현장</th><th>거래처</th><th>발행일</th><th>공급가액</th></tr></thead>
+                <tbody>{importedPurchases.map((purchase) => (
+                  <tr key={purchase.id}>
+                    <td>{purchase.siteId == null ? <PurchaseSiteAssignCell purchaseId={purchase.id} /> : <SiteNameCell site={siteDisplay(purchase.siteId)} />}</td>
+                    <td>{purchase.supplier ?? '-'}</td>
+                    <td>{purchase.purchaseDate ?? '날짜 미입력'}</td>
+                    <td>₩{purchase.totalAmount.toLocaleString('ko-KR')}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+              {importedPurchases.length === 0 && <p>조건에 맞는 가져온 매입 자료가 없습니다.</p>}
+            </div>
+          )}
+        </section>
       )}
 
       {modalOpen && <TaxCreateModal onClose={() => setModalOpen(false)} />}

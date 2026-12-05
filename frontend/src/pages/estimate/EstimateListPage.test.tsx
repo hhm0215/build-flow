@@ -111,6 +111,15 @@ describe('EstimateListPage', () => {
     fireEvent.change(screen.getByPlaceholderText('단가'), { target: { value: '1000' } })
   }
 
+  it('새 견적에서 같은 품목의 다른 사이즈를 추가한다', () => {
+    render(<MemoryRouter><EstimateListPage /></MemoryRouter>)
+    fillCreateForm()
+    fireEvent.click(screen.getByRole('button', { name: '같은 품목 사이즈 추가' }))
+    expect(screen.getAllByPlaceholderText('품목명').map((input) => (input as HTMLInputElement).value)).toEqual(['자재', '자재'])
+    expect(screen.getAllByPlaceholderText('수량')[1]).toHaveValue('')
+    expect(screen.getAllByPlaceholderText('단가')[1]).toHaveValue('')
+  })
+
   it('저장 중 중복 제출을 막고 실패 시 입력값과 오류를 유지한다', async () => {
     let rejectCreate: (error: unknown) => void = () => {}
     estimates.create.mockImplementation(() => new Promise((_, reject) => { rejectCreate = reject }))
@@ -200,7 +209,7 @@ describe('EstimateListPage', () => {
 
     const buttons = screen.getAllByRole('button', { name: /엑셀$/ })
     expect(buttons).toHaveLength(2)
-    fireEvent.click(buttons[1])
+    fireEvent.click(buttons[0])
 
     await waitFor(() => expect(estimates.download).toHaveBeenCalledWith(2))
   })

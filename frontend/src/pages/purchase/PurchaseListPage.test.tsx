@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Purchase } from '../../types'
@@ -53,13 +53,12 @@ describe('PurchaseListPage', () => {
     render(<MemoryRouter><PurchaseListPage /></MemoryRouter>)
 
     expect(screen.getAllByText('-').length).toBeGreaterThan(0)
-    const editButtons = screen.getAllByRole('button', { name: '수정' })
-    const deleteButtons = screen.getAllByRole('button', { name: '삭제' })
-    expect(editButtons).toHaveLength(2)
-    expect(deleteButtons).toHaveLength(2)
-    fireEvent.click(editButtons[1])
+    expect(screen.getByText('날짜 미입력')).toBeInTheDocument()
+    const secondRow = screen.getByText('둘째 자재').closest('tr')!
+    const firstRow = screen.getByText('첫 자재').closest('tr')!
+    fireEvent.click(within(secondRow).getByRole('button', { name: '수정' }))
     expect(screen.getByTestId('edit-target')).toHaveTextContent('둘째 자재')
-    fireEvent.click(deleteButtons[0])
+    fireEvent.click(within(firstRow).getByRole('button', { name: '삭제' }))
     expect(screen.getByTestId('delete-target')).toHaveTextContent('첫 자재')
   })
 
@@ -75,9 +74,8 @@ describe('PurchaseListPage', () => {
     expect(screen.getByRole('button', { name: '배정' })).toBeDisabled()
     expect(screen.getByRole('checkbox', { name: '미배정 자재 선택' })).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: '배정된 자재 선택' })).not.toBeInTheDocument()
-    const evidenceButtons = screen.getAllByRole('button', { name: '증빙' })
-    expect(evidenceButtons[0]).toBeEnabled()
-    expect(evidenceButtons[1]).toBeDisabled()
+    expect(within(screen.getByText('배정된 자재').closest('tr')!).getByRole('button', { name: '증빙' })).toBeEnabled()
+    expect(within(screen.getByText('미배정 자재').closest('tr')!).getByRole('button', { name: '증빙' })).toBeDisabled()
 
     fireEvent.click(screen.getByRole('checkbox', { name: '미배정 자재 선택' }))
     expect(screen.getByRole('button', { name: '선택 1건 배정' })).toBeDisabled()

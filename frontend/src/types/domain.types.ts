@@ -313,7 +313,7 @@ export type TaxPaymentStatus = 'UNPAID' | 'PARTIAL' | 'PAID'
 
 export interface TaxInvoice {
   id: number
-  siteId: number
+  siteId: number | null
   type: TaxInvoiceType
   supplyAmount: number
   taxAmount: number
@@ -358,7 +358,7 @@ export interface TaxPaymentCancelRequest {
 }
 
 export interface TaxInvoiceCreateRequest {
-  siteId: number
+  siteId?: number
   type: TaxInvoiceType
   supplyAmount: number
   taxAmount: number

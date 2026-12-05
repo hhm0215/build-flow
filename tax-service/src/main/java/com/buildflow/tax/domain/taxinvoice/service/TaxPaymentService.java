@@ -208,7 +208,7 @@ public class TaxPaymentService {
         BigDecimal paid = taxPaymentRepository.sumActiveAmount(invoice.getId());
         LocalDate latest = taxPaymentRepository.findLatestActivePaymentDate(invoice.getId()).orElse(null);
         boolean newlyCompleted = invoice.applyPaymentTotal(paid, latest);
-        if (newlyCompleted) {
+        if (newlyCompleted && invoice.getSiteId() != null) {
             // 기존 계약 유지: 전액 입금으로 완료 상태가 될 때만 1회 발행(분할 입금 건별 알림 없음).
             kafkaProducerService.sendTaxPaymentConfirmed(TaxInvoiceRegisteredPayload.builder()
                     .taxInvoiceId(invoice.getId())

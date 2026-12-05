@@ -272,12 +272,33 @@ export default function SiteListPage() {
 
   const sites = useMemo(() => sitesData ?? [], [sitesData])
   const estimates = useMemo(() => estimatesData ?? [], [estimatesData])
+  const latestEstimateDates = useMemo(() => {
+    const dates = new Map<number, string>()
+    for (const estimate of estimates) {
+      const date = estimate.estimateDate?.slice(0, 10)
+      if (date && (!dates.has(estimate.siteId) || date > dates.get(estimate.siteId)!)) {
+        dates.set(estimate.siteId, date)
+      }
+    }
+    return dates
+  }, [estimates])
+  const estimateDateLabel = (siteId: number) => {
+    if (estimatesLoading) return '견적일 불러오는 중'
+    if (estimatesFailed) return '견적일 조회 실패'
+    const date = latestEstimateDates.get(siteId)
+    return date ? `최근 견적일 ${date}` : '견적일 없음'
+  }
   const purchases = useMemo(() => purchasesData ?? [], [purchasesData])
   const taxes = useMemo(() => taxesData ?? [], [taxesData])
+  const sortedSites = useMemo(() => {
+    if (estimatesLoading || estimatesFailed) return sites
+    return [...sites].sort((a, b) =>
+      (latestEstimateDates.get(b.id) ?? '').localeCompare(latestEstimateDates.get(a.id) ?? ''))
+  }, [sites, latestEstimateDates, estimatesLoading, estimatesFailed])
 
   const { filters, setFilters, filtered: filteredSites, activeCount, resetFilters } = useListFilters({
     schema: FILTER_SCHEMA,
-    items: sites,
+    items: sortedSites,
     filterFn: (site, f: Partial<SiteFilters>, rawQ) => {
       const q = rawQ.trim().toLowerCase()
       if (q && !`${site.siteName} ${site.client?.companyName ?? ''}`.toLowerCase().includes(q)) return false
@@ -430,7 +451,7 @@ export default function SiteListPage() {
                 현장 탐색
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                현장명 또는 발주처로 검색해서 바로 관련 문서를 확인하세요.
+                최근 견적일 순으로 표시합니다. 현장명 또는 발주처로 검색할 수 있습니다.
               </div>
             </div>
 
@@ -579,7 +600,7 @@ export default function SiteListPage() {
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-muted)' }}>
                           <CalendarDays size={13} strokeWidth={2} />
-                          {site.startDate || '-'} ~ {site.endDate || '-'}
+                          {estimateDateLabel(site.id)}
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
                           <TrendingUp size={13} strokeWidth={2} color="var(--text-muted)" />
@@ -648,9 +669,9 @@ export default function SiteListPage() {
                         border: '1px solid rgba(255,255,255,0.08)',
                       }}
                     >
-                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginBottom: 6 }}>진행 기간</div>
+                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginBottom: 6 }}>견적일</div>
                       <div style={{ fontSize: 14, fontWeight: 600, color: 'white', marginBottom: 12 }}>
-                        {selectedSite.startDate || '-'} ~ {selectedSite.endDate || '-'}
+                        {estimateDateLabel(selectedSite.id)}
                       </div>
                       <motion.button
                         whileHover={{ scale: 1.02 }}

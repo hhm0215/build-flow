@@ -76,6 +76,17 @@ class TaxPaymentIntegrationTest {
     }
 
     @Test
+    void typeFilterWithoutSiteDoesNotReturnOtherInvoiceTypes() {
+        long salesId = taxService.create(createRequest(TaxInvoiceType.SALES)).getId();
+        long purchaseId = taxService.create(createRequest(TaxInvoiceType.PURCHASE)).getId();
+        assertThat(taxService.findAll(null, TaxInvoiceType.SALES))
+                .extracting(response -> response.getId()).containsExactly(salesId);
+        assertThat(taxService.findAll(null, TaxInvoiceType.PURCHASE))
+                .extracting(response -> response.getId()).containsExactly(purchaseId);
+        assertThat(taxService.findAll(null, null)).hasSize(2);
+    }
+
+    @Test
     void concurrentPartialPaymentsNeverExceedTotal() throws Exception {
         long id = taxService.create(createRequest(TaxInvoiceType.SALES)).getId(); // 총액 110.00
         int threads = 4;

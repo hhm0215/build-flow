@@ -9,7 +9,7 @@ import { validatePurchaseAmount } from '../../utils/purchase'
 import { todayKst } from '../../utils/date'
 
 interface FormValues {
-  siteId: number
+  siteId?: number
   itemName: string
   quantity: number
   unitPrice: number
@@ -94,8 +94,8 @@ export default function PurchaseCreateModal({ initialSiteId, onClose }: Props) {
         {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
         <Form.Item
           name="siteId"
-          label="현장"
-          rules={[{ required: true, message: '현장을 선택하세요' }]}
+          label="현장 (선택)"
+          extra="현장 없이도 매입을 관리할 수 있습니다. 현장별 손익에는 연결된 매입만 포함됩니다."
         >
           <SiteSelect placeholder="현장 검색 / 선택" />
         </Form.Item>

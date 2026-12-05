@@ -289,7 +289,7 @@ def invoice_body(plan: FilePlan, row: TaxRow) -> dict[str, Any]:
 
 def build_browser_plan(plans: list[FilePlan], base_url: str, skip_negative: bool,
                        client_aliases: Optional[dict[str, str]] = None,
-                       site_map: Optional[SiteMap] = None) -> dict[str, Any]:
+                       site_map: Optional[SiteMap] = None, allow_unassigned: bool = False) -> dict[str, Any]:
     """browser_apply.js(buildflowApplyTaxPlan)가 실행할 행 목록. 토큰·원본 경로는 넣지 않는다.
 
     clientName은 별칭을 적용한 거래처 이름(별칭이 없으면 상호 그대로), siteName은 site-map이 지정한 현장명
@@ -315,7 +315,7 @@ def build_browser_plan(plans: list[FilePlan], base_url: str, skip_negative: bool
     return {
         "format": PLAN_FORMAT, "version": FORMAT_VERSION, "kind": KIND, "baseUrl": base_url,
         "generatedAt": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
-        "entries": entries,
+        "allowUnassigned": allow_unassigned, "entries": entries,
     }
 
 
@@ -325,7 +325,7 @@ def write_json_outside_repo(path: Path, data: Any, label: str) -> Path:
     return write(path, data, label)
 
 
-RESULT_ENTRY_FIELDS = ("entry", "sha256", "row", "taxInvoiceId", "siteId")
+RESULT_ENTRY_FIELDS = ("entry", "sha256", "row", "taxInvoiceId")
 
 
 def record_tax_result(result: dict[str, Any], ledger: Ledger) -> int:
@@ -338,15 +338,15 @@ def record_tax_result(result: dict[str, Any], ledger: Ledger) -> int:
         raise ImportSetupError("결과 JSON에 entries 목록이 없습니다")
     records = []
     for raw in entries:
-        if not isinstance(raw, dict) or any(raw.get(k) in (None, "") for k in RESULT_ENTRY_FIELDS):
-            raise ImportSetupError("결과 항목에 entry·sha256·row·taxInvoiceId·siteId가 필요합니다")
+        if not isinstance(raw, dict) or "siteId" not in raw or any(raw.get(k) in (None, "") for k in RESULT_ENTRY_FIELDS):
+            raise ImportSetupError("결과 항목에 entry·sha256·row·taxInvoiceId·siteId가 필요합니다(siteId는 null 가능)")
         if not re.fullmatch(r"[0-9a-f]{64}", str(raw["sha256"])):
             raise ImportSetupError("결과 항목의 sha256 형식이 올바르지 않습니다")
         records.append({
             "kind": KIND, "baseUrl": base_url, "sha256": raw["sha256"], "sheet": str(raw.get("sheet") or ""),
             "row": int(raw["row"]), "fileName": raw.get("fileName"), "issueDate": raw.get("issueDate"),
             "supplyAmount": raw.get("supplyAmount"), "taxAmount": raw.get("taxAmount"),
-            "taxInvoiceId": int(raw["taxInvoiceId"]), "siteId": int(raw["siteId"]),
+            "taxInvoiceId": int(raw["taxInvoiceId"]), "siteId": int(raw["siteId"]) if raw.get("siteId") is not None else None,
             "clientId": raw.get("clientId"), "action": raw.get("action"), "matchRule": raw.get("matchRule"),
             "appliedVia": "browser",
         })
@@ -451,6 +451,7 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser.add_argument("--ledger", type=Path, default=None, help="적재 기록 JSONL(저장소 밖)")
     parser.add_argument("--recursive", action="store_true", help="하위 폴더까지 찾기")
     parser.add_argument("--skip-negative", action="store_true", help="수정(음수) 세금계산서 행은 빼고 진행")
+    parser.add_argument("--allow-unassigned", action="store_true", help="현장을 찾지 못한 계산서도 미배정으로 저장하는 계획 생성")
     return parser.parse_args(argv)
 
 
@@ -510,7 +511,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     if blocked:
         print("확인 필요 항목이 있어 계획을 거부합니다. 안내된 옵션으로 확정한 뒤 다시 실행하세요", file=sys.stderr)
         return 1
-    browser_plan = build_browser_plan(plans, base_url, args.skip_negative, client_aliases, site_map)
+    browser_plan = build_browser_plan(plans, base_url, args.skip_negative, client_aliases, site_map, args.allow_unassigned)
     written = write_json_outside_repo(args.emit_plan, browser_plan, "계획 JSON(--emit-plan)")
     print(f"계획 저장: 세금계산서 행 {len(browser_plan['entries'])}건 → {written}")
     entries = browser_plan["entries"]

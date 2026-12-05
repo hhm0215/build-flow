@@ -1,10 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TaxInvoice } from '../../types'
+import type { Purchase, TaxInvoice } from '../../types'
 import TaxListPage from './TaxListPage'
 
 const invoices = vi.hoisted(() => ({ items: [] as TaxInvoice[] }))
+const purchases = vi.hoisted(() => ({ items: [] as Purchase[] }))
 
 vi.mock('../../api/taxes.api', () => ({
   useTaxes: () => ({ data: invoices.items, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -17,6 +18,15 @@ vi.mock('../../api/sites.api', () => ({
       { id: 2, siteName: '지난 현장', archivedAt: '2026-10-01T00:00:00' },
     ],
   }),
+}))
+vi.mock('../../api/purchases.api', () => ({
+  usePurchases: () => ({ data: purchases.items, isLoading: false, isError: false }),
+}))
+vi.mock('../purchase/PurchaseSiteAssign', () => ({
+  PurchaseSiteAssignCell: ({ purchaseId }: { purchaseId: number }) => <span>매입 배정 {purchaseId}</span>,
+}))
+vi.mock('./TaxSiteAssign', () => ({
+  default: ({ invoiceId }: { invoiceId: number }) => <span>계산서 배정 {invoiceId}</span>,
 }))
 vi.mock('./TaxPaymentsModal', () => ({
   default: ({ invoice }: { invoice: TaxInvoice }) => (
@@ -55,6 +65,7 @@ const invoice = (
 
 beforeEach(() => {
   invoices.items = [invoice(1, 'SALES', false), invoice(2, 'SALES', true), invoice(3, 'PURCHASE', false)]
+  purchases.items = []
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: false,
     media: query,
@@ -71,6 +82,33 @@ afterEach(() => {
 })
 
 describe('TaxListPage', () => {
+  it('미배정 매출과 기존 매입 계산서 출처 원가를 보여주되 일반 원가는 제외한다', () => {
+    invoices.items = [{ ...invoice(1, 'SALES', false), siteId: null }]
+    const base: Purchase = { id: 1, siteId: null, itemName: '자재', quantity: 1, unitPrice: 100,
+      totalAmount: 100, supplier: '합성 거래처', purchaseDate: '2026-01-01', memo: '[가져오기 매입 sha256:0123456789abcdef 행:2]',
+      evidenceTaxInvoiceId: null, createdAt: '', updatedAt: '' }
+    purchases.items = [base, { ...base, id: 2, memo: '일반 지출' }, { ...base, id: 3, evidenceTaxInvoiceId: 7 }]
+    render(<MemoryRouter><TaxListPage /></MemoryRouter>)
+    expect(screen.getByText('계산서 배정 1')).toBeInTheDocument()
+    expect(screen.getByText('매입 배정 1')).toBeInTheDocument()
+    expect(screen.queryByText('매입 배정 2')).not.toBeInTheDocument()
+    expect(screen.queryByText('매입 배정 3')).not.toBeInTheDocument()
+    expect(screen.getByText(/세액과 합계는 원본 확인/)).toBeInTheDocument()
+  })
+  it('발행일 최신순으로 표시하고 날짜 미입력 건은 마지막에 둔다', () => {
+    invoices.items = [
+      { ...invoice(1, 'SALES', false), issueDate: null },
+      { ...invoice(2, 'SALES', false), issueDate: '2025-12-31', createdAt: '2026-12-01T00:00:00' },
+      { ...invoice(3, 'SALES', false), issueDate: '2026-01-01' },
+    ]
+    render(<MemoryRouter><TaxListPage /></MemoryRouter>)
+    const rows = within(screen.getAllByRole('table')[0]).getAllByRole('row').slice(1)
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('거래처 3'),
+      expect.stringContaining('거래처 2'),
+      expect.stringContaining('날짜 미입력'),
+    ])
+  })
   it('매출에만 입금 관리를 노출하고 대상 인보이스를 선택한다', () => {
     render(<MemoryRouter><TaxListPage /></MemoryRouter>)
     expect(screen.getAllByRole('button', { name: /입금 관리/ })).toHaveLength(2)
@@ -105,8 +143,8 @@ describe('TaxListPage', () => {
   it('현장명·보관 표식과 발행일 열을 보여준다', () => {
     invoices.items = [invoice(1, 'SALES', false), { ...invoice(5, 'PURCHASE', false), siteId: 2, issueDate: '2026-10-31' }]
     render(<MemoryRouter><TaxListPage /></MemoryRouter>)
-    expect(screen.getByRole('columnheader', { name: '현장' })).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: '발행일' })).toBeInTheDocument()
+    expect(within(screen.getAllByRole('table')[0]).getByRole('columnheader', { name: '현장' })).toBeInTheDocument()
+    expect(within(screen.getAllByRole('table')[0]).getByRole('columnheader', { name: '발행일' })).toBeInTheDocument()
     expect(screen.getByText('강남 리모델링')).toBeInTheDocument()
     expect(screen.getByText('지난 현장')).toBeInTheDocument()
     expect(screen.getByText('보관')).toBeInTheDocument()
@@ -117,7 +155,7 @@ describe('TaxListPage', () => {
   it('nullable 거래처를 안전하게 표시한다', () => {
     invoices.items = [{ ...invoice(1, 'SALES', false), counterparty: null, issueDate: null, memo: null }]
     render(<MemoryRouter><TaxListPage /></MemoryRouter>)
-    // 거래처·발행일 모두 비어 있으면 '-'로 표시한다.
-    expect(screen.getAllByText('-')).toHaveLength(2)
+    expect(screen.getByText('-')).toBeInTheDocument()
+    expect(screen.getByText('날짜 미입력')).toBeInTheDocument()
   })
 })

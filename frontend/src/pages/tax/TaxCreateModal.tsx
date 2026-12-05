@@ -8,7 +8,7 @@ import type { TaxInvoiceCreateRequest, TaxInvoiceType } from '../../types'
 import { TAX_AUTO_HINT, validateTaxAmounts } from '../../utils/tax'
 
 interface FormValues {
-  siteId: number
+  siteId?: number
   type: TaxInvoiceType
   supplyAmount: number
   taxAmount: number
@@ -104,7 +104,7 @@ export default function TaxCreateModal({ initialSiteId, onClose }: Props) {
             ]}
           />
         </Form.Item>
-        <Form.Item name="siteId" label="현장" rules={[{ required: true, message: '현장을 선택해주세요' }]}>
+        <Form.Item name="siteId" label="현장 (선택)" extra="나중에 현장을 배정할 수 있습니다.">
           <SiteSelect placeholder="현장 검색 / 선택" />
         </Form.Item>
         <Form.Item name="counterparty" label="거래처" rules={[{ required: true, message: '거래처를 입력해주세요' }]}>

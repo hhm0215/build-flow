@@ -441,7 +441,7 @@
       const request = makeApi(env)
       const clients = (await request('GET', '/api/v1/clients')) || []
       const sites = (await request('GET', '/api/v1/sites')) || []
-      const invoices = (await request('GET', '/api/v1/taxes?type=SALES')) || []
+      const invoices = ((await request('GET', '/api/v1/taxes?type=SALES')) || []).filter((invoice) => invoice?.type === 'SALES')
 
       // 이 계획의 표식이 없는 기존 매출 세금계산서(다른 파일·수동 입력). 같은 파일에서 앞서 넣은 행은
       // 같은 내용이어도 서로 다른 세금계산서일 수 있으므로 비교 대상에서 뺀다(행 표식으로만 판단).
@@ -463,7 +463,7 @@
         for (const field of TAX_LEDGER_FIELDS) base[field] = entry[field] ?? null
         const existing = invoices.find((row) => String(row?.memo ?? '').includes(entry.marker))
         if (existing) {
-          result.entries.push({ ...base, taxInvoiceId: Number(existing.id), siteId: Number(existing.siteId), clientId: null, action: 'linked' })
+          result.entries.push({ ...base, taxInvoiceId: Number(existing.id), siteId: existing.siteId == null ? null : Number(existing.siteId), clientId: null, action: 'linked' })
           continue
         }
         const k = contentKey(entry.invoice.issueDate, entry.invoice.counterparty, entry.invoice.supplyAmount, entry.invoice.taxAmount)
@@ -477,19 +477,20 @@
           continue
         }
         const match = matchSite(entry, clients, sites)
-        if (!match.site) {
+        if (!match.site && plan.allowUnassigned !== true) {
           const skip = { ...skipBase, reason: match.reason, candidates: match.candidates, candidateNames: match.candidateNames }
           if (match.of) skip.of = match.of === 'client' ? '거래처' : '현장'
           if (match.clientId != null) skip.clientId = match.clientId
           result.skipped.push(skip)
           continue
         }
-        const siteId = Number(match.site.id)
+        const siteId = match.site ? Number(match.site.id) : null
         const created = await request('POST', '/api/v1/taxes', { siteId, ...entry.invoice })
         invoices.push(created)
         result.entries.push({
-          ...base, taxInvoiceId: Number(created.id), siteId, clientId: Number(match.client.id), action: 'created',
-          matchRule: match.matchRule, clientRule: match.clientRule,
+          ...base, taxInvoiceId: Number(created.id), siteId, clientId: match.client ? Number(match.client.id) : null, action: 'created',
+          matchRule: match.matchRule || null, clientRule: match.clientRule || null,
+          unassignedReason: match.site ? null : match.reason,
         })
       }
       result.ok = true

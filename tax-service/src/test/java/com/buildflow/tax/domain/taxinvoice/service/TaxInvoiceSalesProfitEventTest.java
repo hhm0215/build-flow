@@ -20,6 +20,7 @@ import java.time.LocalDate;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -36,6 +37,34 @@ class TaxInvoiceSalesProfitEventTest {
     @Mock TaxPaymentService taxPaymentService;
     @Mock PurchaseEvidenceGuard purchaseEvidenceGuard;
     @InjectMocks TaxInvoiceService taxInvoiceService;
+
+    @Test
+    void 미배정_매출은_현장_이벤트를_보내지_않고_배정할_때_한번_반영한다() {
+        TaxInvoice invoice = invoice(TaxInvoiceType.SALES);
+        ReflectionTestUtils.setField(invoice, "siteId", null);
+        when(taxInvoiceRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(invoice));
+
+        taxInvoiceService.assignSite(1L, 7L);
+        taxInvoiceService.assignSite(1L, 7L);
+
+        TaxSalesProfitPayload payload = captureUpdated();
+        assertEquals(7L, payload.getSiteId());
+        assertEquals(2L, payload.getRevision());
+        assertThrows(RuntimeException.class, () -> taxInvoiceService.assignSite(1L, 8L));
+    }
+
+    @Test
+    void 미배정_매출_생성은_현장_알림과_손익_이벤트를_보내지_않는다() {
+        TaxInvoiceCreateRequest request = createRequest(TaxInvoiceType.SALES);
+        when(request.getSiteId()).thenReturn(null);
+        when(taxInvoiceRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        taxInvoiceService.create(request);
+
+        verify(kafkaProducerService, never()).sendTaxRegistered(any());
+        verify(kafkaProducerService, never()).sendSalesRegistered(any());
+        verify(siteReferenceValidator, never()).requireExistingSite(any());
+    }
 
     @Test
     void 매출_계산서_생성은_revision_1과_공급가액으로_매출_이벤트를_남긴다() {

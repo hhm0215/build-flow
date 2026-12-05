@@ -29,7 +29,7 @@ public class TaxInvoice {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column
     private Long siteId;
 
     @Enumerated(EnumType.STRING)
@@ -108,6 +108,13 @@ public class TaxInvoice {
 
     public boolean isSales() {
         return this.type == TaxInvoiceType.SALES;
+    }
+
+    public void assignSite(Long siteId) {
+        if (this.siteId != null && !this.siteId.equals(siteId)) {
+            throw new BusinessException(ErrorCode.TAX_SITE_ALREADY_ASSIGNED);
+        }
+        this.siteId = siteId;
     }
 
     public void validateMutable() {

@@ -48,6 +48,12 @@ public class TaxInvoiceController {
         return ResponseEntity.ok(ApiResponse.success(taxInvoiceService.update(id, request)));
     }
 
+    @PatchMapping("/{id}/site")
+    public ResponseEntity<ApiResponse<TaxInvoiceResponse>> assignSite(
+            @PathVariable Long id, @Valid @RequestBody TaxSiteAssignRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(taxInvoiceService.assignSite(id, request.getSiteId())));
+    }
+
     @PatchMapping("/{id}/confirm-payment")
     public ResponseEntity<ApiResponse<TaxInvoiceResponse>> confirmPayment(
             @PathVariable Long id,
