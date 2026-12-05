@@ -22,9 +22,6 @@ vi.mock('../../api/sites.api', () => ({
 vi.mock('../../api/purchases.api', () => ({
   usePurchases: () => ({ data: purchases.items, isLoading: false, isError: false }),
 }))
-vi.mock('../purchase/PurchaseSiteAssign', () => ({
-  PurchaseSiteAssignCell: ({ purchaseId }: { purchaseId: number }) => <span>매입 배정 {purchaseId}</span>,
-}))
 vi.mock('./TaxSiteAssign', () => ({
   default: ({ invoiceId }: { invoiceId: number }) => <span>계산서 배정 {invoiceId}</span>,
 }))
@@ -90,11 +87,27 @@ describe('TaxListPage', () => {
     purchases.items = [base, { ...base, id: 2, memo: '일반 지출' }, { ...base, id: 3, evidenceTaxInvoiceId: 7 }]
     render(<MemoryRouter><TaxListPage /></MemoryRouter>)
     expect(screen.getByText('계산서 배정 1')).toBeInTheDocument()
-    expect(screen.getByText('매입 배정 1')).toBeInTheDocument()
-    expect(screen.queryByText('매입 배정 2')).not.toBeInTheDocument()
-    expect(screen.queryByText('매입 배정 3')).not.toBeInTheDocument()
+    expect(screen.getByText('합성 거래처')).toBeInTheDocument()
+    expect(screen.queryByText('매입 배정 1')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('row')).toHaveLength(3)
+    expect(screen.getAllByText('확인 필요')).toHaveLength(2)
     expect(screen.getByText(/세액과 합계는 원본 확인/)).toBeInTheDocument()
   })
+  it('가져온 매입과 계산서를 한 표에서 발행일 최신순으로 보여준다', () => {
+    invoices.items = [{ ...invoice(1, 'SALES', false), issueDate: '2026-03-01' }]
+    purchases.items = [{ id: 2, siteId: null, itemName: '합성 품목', quantity: 1, unitPrice: 100,
+      totalAmount: 100, supplier: '합성 매입처', purchaseDate: '2026-04-01',
+      memo: '[가져오기 매입 sha256:0123456789abcdef 행:2]', evidenceTaxInvoiceId: null, createdAt: '', updatedAt: '' }]
+    render(<MemoryRouter><TaxListPage /></MemoryRouter>)
+    const table = screen.getByRole('table')
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows[0]).toHaveTextContent('합성 매입처')
+    expect(rows[1]).toHaveTextContent('거래처 1')
+    fireEvent.click(screen.getByRole('button', { name: '매입' }))
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: '배정' })).not.toBeInTheDocument()
+  })
+
   it('발행일 최신순으로 표시하고 날짜 미입력 건은 마지막에 둔다', () => {
     invoices.items = [
       { ...invoice(1, 'SALES', false), issueDate: null },

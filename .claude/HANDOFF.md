@@ -18,11 +18,11 @@
 |---|---|
 | 상태 | IDLE |
 | 도구 | Codex |
-| 갱신 | 2026-12-05 17:22 KST |
+| 갱신 | 2026-12-05 17:33 KST |
 | 브랜치 | `codex/estimate-purchase-handoff-1205` (체크포인트, 드래프트 PR로 노출) |
 | PR | `codex/estimate-purchase-handoff-1205`의 드래프트 PR (`gh pr list --head codex/estimate-purchase-handoff-1205`) |
-| 현재 단계 | 로컬 frontend 매입 화면 반영, tax 서버 미반영 |
-| 다음 첫 행동 | 로그인 화면 검증, tax DB 변경과 웹 엑셀 편집기는 별도 진행 |
+| 현재 단계 | 매입·매출 통합 목록 및 모바일 화면 로컬 반영 |
+| 다음 첫 행동 | 매입 원본의 공급자 열 대조, 세액 복원 및 DB 변경 게이트 검증 |
 
 ## 공통 사용자 지시
 

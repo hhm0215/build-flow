@@ -366,6 +366,48 @@ button {
 }
 
 @media (max-width: 767px) {
+  /* 세금계산서는 휴대폰에서 거래처·날짜·금액이 한 화면에 보이도록 행을 카드로 표시한다. */
+  .bf-tax-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .bf-tax-table, .bf-tax-table tbody { display: block; width: 100%; }
+  .bf-tax-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px 12px;
+    padding: 16px;
+  }
+  .bf-tax-table tbody td {
+    display: block;
+    min-width: 0;
+    padding: 0 !important;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .bf-tax-table tbody td:nth-child(1) { grid-column: 1; }
+  .bf-tax-table tbody td:nth-child(2) { grid-column: 2; text-align: right; }
+  .bf-tax-table tbody td:nth-child(3) { grid-column: 1 / -1; }
+  .bf-tax-table tbody td:nth-child(4) { grid-column: 1; }
+  .bf-tax-table tbody td:nth-child(5) { grid-column: 2; text-align: right; }
+  .bf-tax-table tbody td:nth-child(6) { grid-column: 1; }
+  .bf-tax-table tbody td:nth-child(7) { grid-column: 2; text-align: right; }
+  .bf-tax-table tbody td:nth-child(8) { grid-column: 1; }
+  .bf-tax-table tbody td:nth-child(9) { grid-column: 1 / -1; text-align: left; position: static; background: transparent; box-shadow: none; }
+  .bf-tax-table tbody td:nth-child(5)::before { content: '공급가 '; color: var(--text-muted); }
+  .bf-tax-table tbody td:nth-child(6)::before { content: '세액 '; color: var(--text-muted); }
+  .bf-tax-table tbody td:nth-child(7)::before { content: '합계 '; color: var(--text-muted); }
+  .bf-tax-table tbody td:last-child > div { justify-content: flex-start; }
+  .bf-tax-table tbody td:last-child button { white-space: nowrap; }
+  .bf-tax-table .bf-tax-imported td:nth-child(2),
+  .bf-tax-table .bf-tax-imported td:nth-child(8),
+  .bf-tax-table .bf-tax-imported td:nth-child(9) { display: none; }
+
   .bf-stat-grid > *,
   .bf-stat-grid > :nth-child(-n+3),
   .bf-stat-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }

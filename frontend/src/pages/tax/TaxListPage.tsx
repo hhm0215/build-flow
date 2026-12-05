@@ -20,17 +20,11 @@ import TaxEditModal from './TaxEditModal'
 import TaxDeleteModal from './TaxDeleteModal'
 import TaxCreateModal from './TaxCreateModal'
 import TaxSiteAssign from './TaxSiteAssign'
-import { PurchaseSiteAssignCell } from '../purchase/PurchaseSiteAssign'
 import { buildSiteDisplayMap } from '../../utils/siteName'
 import { compareDocumentDatesDesc } from '../../utils/documentDate'
 import { PAYMENT_STATUS_META, hasActivePayment, paymentStatusOf, remainingOf } from '../../utils/taxPayment'
 
 type PaymentStatus = TaxPaymentStatus
-
-const TYPE_OPTIONS = [
-  { value: 'SALES' as const, label: '매출', color: '#22c55e' },
-  { value: 'PURCHASE' as const, label: '매입', color: '#ef4444' },
-] as const
 
 const PAYMENT_OPTIONS = [
   { value: 'PAID' as const, label: PAYMENT_STATUS_META.PAID.label, color: PAYMENT_STATUS_META.PAID.color },
@@ -115,6 +109,14 @@ export default function TaxListPage() {
     }).sort((a, b) => compareDocumentDatesDesc(a.purchaseDate, b.purchaseDate))
   }, [purchases, filters])
 
+  const rows = [
+    ...filtered.map((invoice) => ({ kind: 'invoice' as const, invoice })),
+    ...importedPurchases.map((purchase) => ({ kind: 'purchase' as const, purchase })),
+  ].sort((a, b) => compareDocumentDatesDesc(
+    a.kind === 'invoice' ? a.invoice.issueDate : a.purchase.purchaseDate,
+    b.kind === 'invoice' ? b.invoice.issueDate : b.purchase.purchaseDate,
+  ))
+
   return (
     <div>
       <PageHeader
@@ -145,7 +147,7 @@ export default function TaxListPage() {
         {([['전체', undefined], ['매출', 'SALES'], ['매입', 'PURCHASE']] as const).map(([label, value]) => (
           <button key={label} type="button" aria-pressed={filters.type === value}
             onClick={() => setFilters({ type: value })}
-            style={{ padding: '8px 16px', cursor: 'pointer', borderRadius: 8 }}>
+            style={{ padding: '8px 18px', cursor: 'pointer', borderRadius: 8, fontWeight: 600, fontSize: 13, border: filters.type === value ? '1px solid var(--accent)' : '1px solid var(--border)', background: filters.type === value ? 'rgba(59,130,246,0.16)' : 'var(--bg-card)', color: filters.type === value ? 'var(--accent)' : 'var(--text-secondary)' }}>
             {label}
           </button>
         ))}
@@ -156,13 +158,6 @@ export default function TaxListPage() {
           value={filters.q ?? ''}
           onChange={(v) => setFilters({ q: v })}
           placeholder="거래처 검색"
-        />
-        <FilterSelect<TaxInvoiceType>
-          placeholder="구분"
-          value={filters.type}
-          options={TYPE_OPTIONS}
-          onChange={(v) => setFilters({ type: v })}
-          width={130}
         />
         <FilterSelect<PaymentStatus>
           placeholder="입금 상태"
@@ -210,6 +205,19 @@ export default function TaxListPage() {
         </motion.div>
       )}
 
+      {filters.type !== 'SALES' && !filters.payment && purchasesError && (
+        <p role="alert" style={{ color: 'var(--danger)', marginBottom: 12 }}>가져온 매입 자료를 불러오지 못했습니다.</p>
+      )}
+      {filters.type !== 'SALES' && !filters.payment && purchasesLoading && (
+        <p role="status" style={{ color: 'var(--text-secondary)', marginBottom: 12 }}>매입 자료를 불러오는 중입니다.</p>
+      )}
+      {importedPurchases.length > 0 && (
+        <p style={{ color: 'var(--text-secondary)', fontSize: 13, margin: '0 0 12px' }}>
+          가져온 매입 {importedPurchases.length}건은 공급가액만 저장되어 세액과 합계는 원본 확인이 필요합니다.
+          {(filters.minAmount != null || filters.maxAmount != null) && ' 금액 필터는 계산서 합계와 가져온 자료의 공급가액을 각각 기준으로 합니다.'}
+        </p>
+      )}
+
       {isError ? (
         <ErrorState onRetry={refetch} />
       ) : isLoading ? (
@@ -218,7 +226,7 @@ export default function TaxListPage() {
             <div key={i} className="shimmer" style={{ height: 64, borderRadius: 10 }} />
           ))}
         </div>
-      ) : filtered.length === 0 ? (
+      ) : rows.length === 0 ? (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -229,14 +237,14 @@ export default function TaxListPage() {
             fontSize: 14,
           }}
         >
-          {importedPurchases.length > 0 ? '아래에서 가져온 매입 자료를 확인하세요.' : activeCount > 0 ? '필터 조건에 맞는 세금계산서가 없습니다.' : '등록된 세금계산서가 없습니다.'}
+          {purchasesLoading && filters.type !== 'SALES' && !filters.payment ? '매입 자료를 불러오는 중입니다.' : purchasesError && filters.type !== 'SALES' && !filters.payment ? '매입 자료를 확인할 수 없습니다.' : activeCount > 0 ? '필터 조건에 맞는 세금계산서가 없습니다.' : '등록된 세금계산서가 없습니다.'}
         </motion.div>
       ) : (
         <motion.div
           className="bf-table-wrap"
           style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 12, overflowX: 'auto', overflowY: 'hidden' }}
         >
-          <table className="bf-list-table bf-list-table--sticky" style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <table className="bf-list-table bf-list-table--sticky bf-tax-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>
                 {['구분', '현장', '거래처', '발행일', '공급가', '세액', '합계', '입금 상태', '처리'].map((h) => (
@@ -249,13 +257,34 @@ export default function TaxListPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((inv, i) => (
+              {rows.map((entry, i) => {
+                if (entry.kind === 'purchase') {
+                  const purchase = entry.purchase
+                  return (
+                    <tr className="bf-tax-imported" key={`purchase:${purchase.id}`} style={{ borderBottom: i < rows.length - 1 ? '1px solid var(--border)' : 'none' }}>
+                      <td style={{ padding: '14px 20px' }}><span style={{ fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 20, background: 'rgba(239,68,68,0.1)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.2)' }}>매입</span></td>
+                      <td style={{ padding: '14px 20px', fontSize: 13, color: 'var(--text-muted)' }}>{purchase.siteId == null ? '—' : <SiteNameCell site={siteDisplay(purchase.siteId)} />}</td>
+                      <td style={{ padding: '14px 20px', fontSize: 13, color: 'var(--text-primary)', fontWeight: 500 }}>
+                        {purchase.supplier ?? '거래처 미입력'}
+                        <div style={{ color: 'var(--text-muted)', fontSize: 11, fontWeight: 400, marginTop: 4 }}>{purchase.itemName} · 원본 상호 확인 필요</div>
+                      </td>
+                      <td style={{ padding: '14px 20px', fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{purchase.purchaseDate ?? '날짜 미입력'}</td>
+                      <td style={{ padding: '14px 20px', fontSize: 13, color: 'var(--text-secondary)' }}>₩{purchase.totalAmount.toLocaleString('ko-KR')}</td>
+                      <td style={{ padding: '14px 20px', fontSize: 12, color: 'var(--text-muted)' }}>확인 필요</td>
+                      <td style={{ padding: '14px 20px', fontSize: 12, color: 'var(--text-muted)' }}>확인 필요</td>
+                      <td style={{ padding: '14px 20px', color: 'var(--text-muted)' }}>—</td>
+                      <td style={{ padding: '14px 20px', color: 'var(--text-muted)' }}>—</td>
+                    </tr>
+                  )
+                }
+                const inv = entry.invoice
+                return (
                 <motion.tr
-                  key={inv.id}
+                  key={`tax:${inv.id}`}
                   initial={{ opacity: 0, x: -8 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: Math.min(i, 9) * 0.03 }}
-                  style={{ borderBottom: i < filtered.length - 1 ? '1px solid var(--border)' : 'none' }}
+                  style={{ borderBottom: i < rows.length - 1 ? '1px solid var(--border)' : 'none' }}
                   onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.03)' }}
                   onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent' }}
                 >
@@ -323,33 +352,11 @@ export default function TaxListPage() {
                     </div>
                   </td>
                 </motion.tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         </motion.div>
-      )}
-
-      {filters.type !== 'SALES' && !filters.payment && (
-        <section aria-label="매입 계산서에서 가져온 원가" style={{ marginTop: 24 }}>
-          <h2>매입 계산서에서 가져온 원가</h2>
-          <p>기존에 매입 관리로 가져온 자료입니다. 공급가액만 저장되어 세액과 합계는 원본 확인이 필요합니다.</p>
-          {purchasesLoading ? <p>자료를 불러오는 중입니다.</p> : purchasesError ? <p>매입 자료를 불러오지 못했습니다.</p> : (
-            <div className="bf-table-wrap" style={{ overflowX: 'auto' }}>
-              <table className="bf-list-table" style={{ width: '100%' }}>
-                <thead><tr><th>현장</th><th>거래처</th><th>발행일</th><th>공급가액</th></tr></thead>
-                <tbody>{importedPurchases.map((purchase) => (
-                  <tr key={purchase.id}>
-                    <td>{purchase.siteId == null ? <PurchaseSiteAssignCell purchaseId={purchase.id} /> : <SiteNameCell site={siteDisplay(purchase.siteId)} />}</td>
-                    <td>{purchase.supplier ?? '-'}</td>
-                    <td>{purchase.purchaseDate ?? '날짜 미입력'}</td>
-                    <td>₩{purchase.totalAmount.toLocaleString('ko-KR')}</td>
-                  </tr>
-                ))}</tbody>
-              </table>
-              {importedPurchases.length === 0 && <p>조건에 맞는 가져온 매입 자료가 없습니다.</p>}
-            </div>
-          )}
-        </section>
       )}
 
       {modalOpen && <TaxCreateModal onClose={() => setModalOpen(false)} />}
