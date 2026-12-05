@@ -4,7 +4,8 @@
     python -I -X utf8 scripts/agents/workspace.py checkpoint --tool claude --step "구현 중" --next "테스트" --path src/example.py
     python -I -X utf8 scripts/agents/workspace.py checkpoint --tool claude --auto
 
-status     잠금(develop과 열린 PR 브랜치), 열린 PR, 이 PC의 모든 작업 폴더(미커밋·미푸시), 양쪽 마지막 세션 시각.
+status     잠금(develop과 열린 PR 브랜치), 열린 PR, 이 PC의 모든 작업 폴더(미커밋·미푸시), 양쪽 마지막 세션 시각,
+           로컬 Docker 스택(실행 중인 컨테이너와 그 스택을 띄운 compose 파일 → 같은 파일로 다시 올리는 명령).
 checkpoint 명시한 파일만 HANDOFF 잠금과 함께 커밋·푸시하고 드래프트 PR이 없으면 연다.
            --auto 자동 커밋·푸시는 안전상 비활성화했다.
 
@@ -120,6 +121,53 @@ def session_times():
     return times
 
 
+def compose_command(project, config_files, repo):
+    """실행 중인 스택을 띄운 compose 파일 그대로 다시 쓰는 명령. 파일을 빠뜨리면 휴대폰 접속·메모리 상한이 사라진다."""
+    root = str(Path(repo).resolve())
+    files = []
+    for f in config_files:
+        rel = f[len(root) + 1:] if f.startswith(root + "/") else f
+        files += ["-f", rel]
+    return " ".join(["docker", "compose", "-p", project] + files)
+
+
+def docker_stacks():
+    """compose 프로젝트별 컨테이너 상태와 설정 파일. Docker가 없거나 꺼져 있으면 None."""
+    fmt = '{{.Names}}\t{{.Status}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.config_files"}}'
+    try:
+        out = run(["docker", "ps", "--format", fmt])
+    except (RuntimeError, FileNotFoundError):
+        return None
+    stacks = {}
+    for line in out.splitlines():
+        parts = line.split("\t")
+        if len(parts) != 4 or not parts[2]:
+            continue
+        name, state, project, files = parts
+        stack = stacks.setdefault(project, {"containers": [], "files": [f for f in files.split(",") if f]})
+        stack["containers"].append((name, state))
+    return stacks
+
+
+def print_docker(repo):
+    print("\n## 로컬 Docker 스택")
+    stacks = docker_stacks()
+    if stacks is None:
+        print("- UNVERIFIED: docker 명령 실패(Docker 꺼짐 또는 권한 없음)")
+        return
+    if not stacks:
+        print("- 실행 중인 compose 스택 없음")
+        return
+    for project, stack in sorted(stacks.items()):
+        print(f"- 프로젝트 {project}: 컨테이너 {len(stack['containers'])}개")
+        for name, state in sorted(stack["containers"]):
+            print(f"    {name}: {state}")
+        cmd = compose_command(project, stack["files"], repo)
+        print(f"    다시 올리기(같은 파일 유지): {cmd} up -d --build <서비스>")
+        print(f"    상태 보기: {cmd} ps")
+    print("  이미지에 파일을 직접 복사하지 말고 위 명령으로 서비스 이미지를 다시 빌드한다. 내리기는 같은 명령에 down(-v 금지).")
+
+
 def status(repo):
     try:
         run(["git", "fetch", "-q", "origin", "--prune"], cwd=repo)
@@ -162,6 +210,7 @@ def status(repo):
     print("\n## 마지막 세션 기록")
     for name, when in session_times().items():
         print(f"- {name}: {when}")
+    print_docker(repo)
     print("\n이어받기: ⚠ 폴더의 브랜치가 상대 도구 것이면 그 도구가 끝났는지(세션 시각·잠금) 확인 후 그 폴더에서 이어서 작업하고 checkpoint로 올린다.")
 
 
