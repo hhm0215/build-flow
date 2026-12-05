@@ -126,6 +126,7 @@ eventId 기반 멱등성 필수.
 | purchase.deleted | purchase-service | site-service |
 | tax.registered | tax-service | notification-service |
 | tax.payment.confirmed | tax-service | notification-service |
+| tax.sales.registered / tax.sales.updated / tax.sales.deleted | tax-service | site-service (계산서별 revision projection → 현장 매출) |
 | warranty.expiring | notification-service | notification-service |
 
 ---
@@ -133,8 +134,9 @@ eventId 기반 멱등성 필수.
 ## 7. 손익 계산 공식
 
 ```
-마진 = SUM(견적서 금액) - SUM(매입 금액)
-마진율 = 마진 / SUM(견적서 금액) × 100
+매출 = SUM(매출 세금계산서 공급가액)        ← 2026-12-04 사용자 결정. 견적 합계는 참고값
+마진 = 매출 - SUM(매입 금액)
+마진율 = 마진 / 매출 × 100                  (매출 계산서 없는 현장은 '계산서 미발행', 마진 합계·평균에서 제외)
 미수금 = SUM(매출 세금계산서) - SUM(입금 확인 금액)
 ```
 
