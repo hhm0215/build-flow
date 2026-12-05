@@ -15,14 +15,17 @@ interface FormValues {
   memo?: string
 }
 
-export function toPurchaseUpdateRequest(values: FormValues): PurchaseUpdateRequest {
+export function toPurchaseUpdateRequest(values: FormValues, originalMemo?: string | null): PurchaseUpdateRequest {
+  const marker = originalMemo?.match(/\[가져오기 매입 sha256:[0-9a-f]{16} 행:\d+\]/)?.[0]
+  const editedMemo = values.memo?.trim() || ''
+  const memo = marker && !editedMemo.includes(marker) ? [marker, editedMemo].filter(Boolean).join(' ') : editedMemo
   return {
     itemName: values.itemName.trim(),
     quantity: values.quantity,
     unitPrice: values.unitPrice,
     supplier: values.supplier?.trim() || undefined,
     purchaseDate: values.purchaseDate?.format('YYYY-MM-DD') || undefined,
-    memo: values.memo?.trim() || undefined,
+    memo: memo || undefined,
   }
 }
 
@@ -52,7 +55,7 @@ export default function PurchaseEditModal({ purchase, onClose }: Props) {
         return
       }
       setError(null)
-      await updatePurchase.mutateAsync({ id: purchase.id, ...toPurchaseUpdateRequest(values) })
+      await updatePurchase.mutateAsync({ id: purchase.id, ...toPurchaseUpdateRequest(values, purchase.memo) })
       onClose()
     } catch (cause: unknown) {
       if (cause && typeof cause === 'object' && 'errorFields' in cause) return

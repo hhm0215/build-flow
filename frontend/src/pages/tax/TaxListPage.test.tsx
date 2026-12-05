@@ -22,6 +22,9 @@ vi.mock('../../api/sites.api', () => ({
 vi.mock('../../api/purchases.api', () => ({
   usePurchases: () => ({ data: purchases.items, isLoading: false, isError: false }),
 }))
+vi.mock('../purchase/PurchaseCreateModal', () => ({ default: () => <div data-testid="purchase-create">지출 등록 창</div> }))
+vi.mock('../purchase/PurchaseEditModal', () => ({ default: ({ purchase }: { purchase: Purchase }) => <div data-testid="purchase-edit">{purchase.id}</div> }))
+vi.mock('../purchase/PurchaseDeleteModal', () => ({ default: ({ purchase }: { purchase: Purchase }) => <div data-testid="purchase-delete">{purchase.id}</div> }))
 vi.mock('./TaxSiteAssign', () => ({
   default: ({ invoiceId }: { invoiceId: number }) => <span>계산서 배정 {invoiceId}</span>,
 }))
@@ -84,13 +87,20 @@ describe('TaxListPage', () => {
     const base: Purchase = { id: 1, siteId: null, itemName: '자재', quantity: 1, unitPrice: 100,
       totalAmount: 100, supplier: '합성 거래처', purchaseDate: '2026-01-01', memo: '[가져오기 매입 sha256:0123456789abcdef 행:2]',
       evidenceTaxInvoiceId: null, createdAt: '', updatedAt: '' }
-    purchases.items = [base, { ...base, id: 2, memo: '일반 지출' }, { ...base, id: 3, evidenceTaxInvoiceId: 7 }]
+    purchases.items = [base, { ...base, id: 2, supplier: '일반 지출 거래처', memo: '일반 지출' }, { ...base, id: 3, supplier: '연결 지출 거래처', evidenceTaxInvoiceId: 7 }]
     render(<MemoryRouter><TaxListPage /></MemoryRouter>)
     expect(screen.getByText('계산서 배정 1')).toBeInTheDocument()
     expect(screen.getByText('합성 거래처')).toBeInTheDocument()
     expect(screen.queryByText('매입 배정 1')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('row')).toHaveLength(3)
-    expect(screen.getAllByText('확인 필요')).toHaveLength(2)
+    expect(screen.getByText('일반 지출 거래처')).toBeInTheDocument()
+    expect(screen.getByText('연결 지출 거래처')).toBeInTheDocument()
+    expect(screen.getByText(/계산서 #7 연결된 원가/)).toBeInTheDocument()
+    expect(screen.getAllByRole('row')).toHaveLength(5)
+    expect(screen.getAllByText('확인 필요')).toHaveLength(4)
+    fireEvent.click(screen.getByRole('button', { name: '2번 지출 수정' }))
+    expect(screen.getByTestId('purchase-edit')).toHaveTextContent('2')
+    fireEvent.click(screen.getByRole('button', { name: '3번 지출 삭제' }))
+    expect(screen.getByTestId('purchase-delete')).toHaveTextContent('3')
     expect(screen.getByText(/세액과 합계는 원본 확인/)).toBeInTheDocument()
   })
   it('가져온 매입과 계산서를 한 표에서 발행일 최신순으로 보여준다', () => {
@@ -106,6 +116,17 @@ describe('TaxListPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '매입' }))
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2)
     expect(screen.queryByRole('button', { name: '배정' })).not.toBeInTheDocument()
+  })
+
+  it('매출 입금 필터에서 매입 탭으로 이동하면 매입 내역이 보인다', () => {
+    purchases.items = [{ id: 2, siteId: null, itemName: '지출 항목', quantity: 1, unitPrice: 100,
+      totalAmount: 100, supplier: '합성 매입처', purchaseDate: '2026-04-01',
+      memo: null, evidenceTaxInvoiceId: null, createdAt: '', updatedAt: '' }]
+    render(<MemoryRouter initialEntries={['/taxes?type=SALES&payment=UNPAID']}><TaxListPage /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: '매입' }))
+    expect(screen.getByText('합성 매입처')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '지출 등록' }))
+    expect(screen.getByTestId('purchase-create')).toBeInTheDocument()
   })
 
   it('발행일 최신순으로 표시하고 날짜 미입력 건은 마지막에 둔다', () => {

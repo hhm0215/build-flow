@@ -399,14 +399,13 @@ button {
   .bf-tax-table tbody td:nth-child(7) { grid-column: 2; text-align: right; }
   .bf-tax-table tbody td:nth-child(8) { grid-column: 1; }
   .bf-tax-table tbody td:nth-child(9) { grid-column: 1 / -1; text-align: left; position: static; background: transparent; box-shadow: none; }
-  .bf-tax-table tbody td:nth-child(5)::before { content: '공급가 '; color: var(--text-muted); }
+  .bf-tax-table tbody td:nth-child(5)::before { content: '금액 '; color: var(--text-muted); }
   .bf-tax-table tbody td:nth-child(6)::before { content: '세액 '; color: var(--text-muted); }
   .bf-tax-table tbody td:nth-child(7)::before { content: '합계 '; color: var(--text-muted); }
   .bf-tax-table tbody td:last-child > div { justify-content: flex-start; }
   .bf-tax-table tbody td:last-child button { white-space: nowrap; }
   .bf-tax-table .bf-tax-imported td:nth-child(2),
-  .bf-tax-table .bf-tax-imported td:nth-child(8),
-  .bf-tax-table .bf-tax-imported td:nth-child(9) { display: none; }
+  .bf-tax-table .bf-tax-imported td:nth-child(8) { display: none; }
 
   .bf-stat-grid > *,
   .bf-stat-grid > :nth-child(-n+3),

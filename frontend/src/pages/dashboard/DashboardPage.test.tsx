@@ -163,7 +163,7 @@ describe('DashboardPage', () => {
       <MemoryRouter initialEntries={['/dashboard']}>
         <Routes>
           <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/purchases" element={<div>매입 목록 도착</div>} />
+          <Route path="/taxes" element={<div>매입 목록 도착</div>} />
         </Routes>
       </MemoryRouter>,
     )

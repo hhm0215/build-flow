@@ -303,7 +303,7 @@ function UnassignedPurchaseNotice() {
   return (
     <button
       type="button"
-      onClick={() => navigate('/purchases')}
+      onClick={() => navigate('/taxes?type=PURCHASE')}
       style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, width: '100%',
         padding: '10px 16px', borderRadius: 10, cursor: 'pointer', textAlign: 'left',

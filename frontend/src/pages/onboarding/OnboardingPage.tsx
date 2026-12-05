@@ -24,7 +24,7 @@ const FEATURES = [
   { icon: HardHat, title: '현장 관리', body: '현장마다 견적·매입·세금계산서·보증을 한 묶음으로 모아 봅니다.' },
   { icon: Camera, title: '사진으로 견적', body: '손으로 쓴 견적이나 화면 사진을 올리면 품목을 읽고, 과거 견적 단가로 빈칸을 채웁니다.' },
   { icon: FileSpreadsheet, title: '엑셀 왕복', body: '회사 견적서 양식 그대로 내려받고, 엑셀에서 고친 뒤 다시 올리면 바뀐 부분만 보여 주고 반영합니다.' },
-  { icon: ShoppingBag, title: '매입 관리', body: '홈택스 매입 내역을 한꺼번에 올리고 현장을 골라 배정합니다.' },
+  { icon: ShoppingBag, title: '매입 내역', body: '세금계산서의 매입 탭에서 매입과 지출을 함께 확인합니다.' },
   { icon: Receipt, title: '세금계산서', body: '매출·매입 계산서와 입금 확인으로 미수금을 추적합니다.' },
   { icon: ShieldCheck, title: '보증보험', body: '하자보증보험 PDF에서 보증 기간·금액을 읽고, 틀린 값은 손으로 고칠 수 있습니다.' },
   { icon: MessageSquare, title: 'AI 채팅', body: '"이번 달 마진 제일 낮은 현장은?"처럼 물으면 실제 데이터를 조회해 답합니다.' },
