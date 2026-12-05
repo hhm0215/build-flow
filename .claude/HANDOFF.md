@@ -18,11 +18,11 @@
 |---|---|
 | 상태 | IDLE |
 | 도구 | Codex |
-| 갱신 | 2026-12-05 17:59 KST |
+| 갱신 | 2026-12-05 22:49 KST |
 | 브랜치 | `codex/estimate-purchase-handoff-1205` (체크포인트, 드래프트 PR로 노출) |
 | PR | `codex/estimate-purchase-handoff-1205`의 드래프트 PR (`gh pr list --head codex/estimate-purchase-handoff-1205`) |
-| 현재 단계 | 매입 관리 메뉴 제거와 세금계산서 매입 탭 통합 및 로컬 화면 확인 |
-| 다음 첫 행동 | 매입 원본 대조와 미배정 계산서 서버 반영 검토 |
+| 현재 단계 | 첫 화면의 현장 매출 계산 안내 정정 및 로컬 반영 |
+| 다음 첫 행동 | 사용 규칙 조사는 PR 341에서 계속 |
 
 ## 공통 사용자 지시
 
