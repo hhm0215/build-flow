@@ -16,13 +16,13 @@
 
 | 항목 | 값 |
 |---|---|
-| 상태 | IDLE |
+| 상태 | ACTIVE |
 | 도구 | Codex |
-| 갱신 | 2026-12-05 22:49 KST |
+| 갱신 | 2026-12-05 22:54 KST |
 | 브랜치 | `codex/estimate-purchase-handoff-1205` (체크포인트, 드래프트 PR로 노출) |
 | PR | `codex/estimate-purchase-handoff-1205`의 드래프트 PR (`gh pr list --head codex/estimate-purchase-handoff-1205`) |
-| 현재 단계 | 첫 화면의 현장 매출 계산 안내 정정 및 로컬 반영 |
-| 다음 첫 행동 | 사용 규칙 조사는 PR 341에서 계속 |
+| 현재 단계 | 매입 통합 목록 조회 장애 개선 |
+| 다음 첫 행동 | 각 자료의 독립 오류 처리 및 회귀 검증 |
 
 ## 공통 사용자 지시
 
